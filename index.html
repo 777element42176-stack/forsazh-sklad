@@ -601,6 +601,17 @@
             transform: translateX(-50%) translateY(0);
             opacity: 1;
         }
+        @media (orientation: portrait) {
+            .ach-popup {
+                top: 245px;
+                bottom: auto;
+                padding: 8px 14px;
+                transform: translateX(-50%) translateY(-20px);
+            }
+            .ach-popup.show {
+                transform: translateX(-50%) translateY(0);
+            }
+        }
         .ach-popup-icon {
             font-size: 26px;
             flex-shrink: 0;
