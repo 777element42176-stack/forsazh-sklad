@@ -2654,7 +2654,8 @@
         }
 
         if (gameState === 'PLAYING') {
-            speed = baseSpeed + Math.min(8.5 * scale, score * 0.0023);
+            // Постоянная базовая скорость без ускорения по дистанции
+            speed = baseSpeed;
             const curSpeed = player.turboTimer > 0 ? speed * 1.35 : speed;
 
             bgOffset1 += curSpeed * 0.22 * dt;
