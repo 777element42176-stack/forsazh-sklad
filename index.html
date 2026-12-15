@@ -1254,7 +1254,7 @@ function playLofiKick(now) {
         osc.frequency.exponentialRampToValueAtTime(42, now + 0.14);
 
         gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.linearRampToValueAtTime(0.036, now + 0.008);
+        gain.gain.linearRampToValueAtTime(0.068, now + 0.008);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
 
         osc.connect(gain);
@@ -1277,7 +1277,7 @@ function playLofiHat(now, isSnareAccent) {
 
         const gain = audioCtx.createGain();
         const dur = isSnareAccent ? 0.11 : 0.055;
-        const peak = isSnareAccent ? 0.022 : 0.015;
+        const peak = isSnareAccent ? 0.042 : 0.028;
         gain.gain.setValueAtTime(0.0001, now);
         gain.gain.linearRampToValueAtTime(peak, now + 0.006);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
@@ -1304,7 +1304,7 @@ function playLofiBass(freq, duration) {
         oscSub.frequency.setValueAtTime(freq * 0.5, now);
 
         gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.linearRampToValueAtTime(0.028, now + 0.018);
+        gain.gain.linearRampToValueAtTime(0.055, now + 0.018);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
         oscTri.connect(gain);
@@ -1415,6 +1415,33 @@ function playSound(type) {
             gain.gain.exponentialRampToValueAtTime(0.005, now + 0.16);
             osc.start(now);
             osc.stop(now + 0.16);
+        } else if (type === 'helmet') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(440, now);
+            osc.frequency.setValueAtTime(554.37, now + 0.07);
+            osc.frequency.setValueAtTime(659.25, now + 0.14);
+            gain.gain.setValueAtTime(0.11, now);
+            gain.gain.exponentialRampToValueAtTime(0.005, now + 0.28);
+            osc.start(now);
+            osc.stop(now + 0.28);
+        } else if (type === 'shield_break') {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(620, now);
+            osc.frequency.exponentialRampToValueAtTime(160, now + 0.22);
+            gain.gain.setValueAtTime(0.13, now);
+            gain.gain.exponentialRampToValueAtTime(0.005, now + 0.22);
+            osc.start(now);
+            osc.stop(now + 0.22);
+        } else if (type === 'scanner') {
+            // Короткий двойной высокий писк сканера штрихкодов ТСД
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(2350, now);
+            gain.gain.setValueAtTime(0.085, now);
+            gain.gain.setValueAtTime(0.0001, now + 0.055);
+            gain.gain.setValueAtTime(0.085, now + 0.095);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.165);
+            osc.start(now);
+            osc.stop(now + 0.18);
         } else if (type === 'achievement') {
             osc.type = 'triangle';
             osc.frequency.setValueAtTime(587.33, now);
@@ -1470,9 +1497,10 @@ let currentRankName = '';
 let rankBannerTimeout = null;
 let quipTimeout = null;
 let toastTimeout = null;
-let shiftStage = 0; // 0: день (0-1000), 1: ночь (1000-2000), 2: новогодний пик (2000+)
+let shiftStage = 0; // 0: день (0-1500), 1: ночь (1500-3000), 2: новогодний пик (3000-5000), 3: кибер-смена (5000+)
 let nightFactor = 0;
 let nyFactor = 0;
+let cyberFactor = 0;
 const TURBO_MAX = 240; // ~4 секунды при 60 fps
 
 const player = {
@@ -1495,6 +1523,8 @@ const player = {
     maxJumpHold: 10,
     jumpBufferMs: 0,
     turboTimer: 0,
+    hasHelmet: false,
+    invulnTimer: 0,
     hitTimer: 0,
     fastFalling: false,
     animTimer: 0,
@@ -1512,6 +1542,8 @@ let dustMotes = [];
 let warehouseClock = 0;
 let nextObstacleTimer = 0;
 let nextBonusTimer = 550;
+let nextHelmetTimer = 2100;
+let nextScannerTimer = 2100;
 let isJumpPressed = false;
 let isDuckPressed = false;
 let isTouchDuckHeld = false;
@@ -1889,6 +1921,7 @@ function startGame() {
     shiftStage = 0;
     nightFactor = 0;
     nyFactor = 0;
+    cyberFactor = 0;
     musicStepIdx = 0;
     musicStepTimer = 0.05;
     currentMusicBpm = BASE_BPM;
@@ -1898,7 +1931,7 @@ function startGame() {
     sessionStats = { coffees: 0, smashed: 0, cagesCleared: 0 };
     sessionUnlockedIds = new Set();
 
-    // Фиксированная комфортная скорость (с учётом балансировки для портретного экрана)
+    // Базовая скорость (плавно разгоняется по ходу забега)
     baseSpeed = getBalancedBaseSpeed();
     speed = baseSpeed;
 
@@ -1921,6 +1954,8 @@ function startGame() {
     player.fastFalling = false;
     player.jumpBufferMs = 0;
     player.turboTimer = 0;
+    player.hasHelmet = false;
+    player.invulnTimer = 0;
     player.squashX = 1;
     player.squashY = 1;
     turboBadge.style.display = 'none';
@@ -1928,6 +1963,8 @@ function startGame() {
 
     nextObstacleTimer = isPortrait ? 66 : 55;
     nextBonusTimer = 680;
+    nextHelmetTimer = 2100 + Math.random() * 600; // 35–45 сек при 60 fps
+    nextScannerTimer = 2100; // 35 сек при 60 fps
     lastTime = performance.now();
     updateMobileControlsVisibility();
 }
@@ -2003,7 +2040,7 @@ function showToast(msg) {
 }
 
 // ============================================================================
-// 7. МНОГОСЛОЙНЫЙ ЖИВОЙ ФОН СКЛАДА (ДЕНЬ / НОЧЬ / НОВОГОДНИЙ ПИК 2027)
+// 7. МНОГОСЛОЙНЫЙ ЖИВОЙ ФОН СКЛАДА (ДЕНЬ / НОЧЬ / НОВОГОДНИЙ ПИК / КИБЕР-СМЕНА)
 // ============================================================================
 function mixColor(dayRgb, nightRgb, t, alpha) {
     const r = Math.round(dayRgb[0] + (nightRgb[0] - dayRgb[0]) * t);
@@ -2012,18 +2049,50 @@ function mixColor(dayRgb, nightRgb, t, alpha) {
     return alpha !== undefined ? `rgba(${r}, ${g}, ${b}, ${alpha})` : `rgb(${r}, ${g}, ${b})`;
 }
 
+function mixEnvColor(dayRgb, nightRgb, cyberRgb, alpha) {
+    const r1 = dayRgb[0] + (nightRgb[0] - dayRgb[0]) * nightFactor;
+    const g1 = dayRgb[1] + (nightRgb[1] - dayRgb[1]) * nightFactor;
+    const b1 = dayRgb[2] + (nightRgb[2] - dayRgb[2]) * nightFactor;
+    const r = Math.round(cyberRgb ? r1 + (cyberRgb[0] - r1) * cyberFactor : r1);
+    const g = Math.round(cyberRgb ? g1 + (cyberRgb[1] - g1) * cyberFactor : g1);
+    const b = Math.round(cyberRgb ? b1 + (cyberRgb[2] - b1) * cyberFactor : b1);
+    return alpha !== undefined ? `rgba(${r}, ${g}, ${b}, ${alpha})` : `rgb(${r}, ${g}, ${b})`;
+}
+
 function drawBackground(dt) {
     warehouseClock += 0.035 * dt;
     const nt = nightFactor;
     const nyt = nyFactor;
+    const ct = cyberFactor;
 
-    // 1. Задняя стена склада (светло-серая днём -> глубокая вечерняя синяя ночью)
+    // 1. Задняя стена склада (день -> тёмно-синяя ночь -> глубокий тёмно-фиолетовый неон)
     const wallGrad = ctx.createLinearGradient(0, 0, 0, groundY);
-    wallGrad.addColorStop(0, mixColor([218, 227, 238], [15, 25, 48], nt));
-    wallGrad.addColorStop(0.55, mixColor([238, 243, 249], [24, 39, 72], nt));
-    wallGrad.addColorStop(1, mixColor([223, 231, 240], [30, 48, 84], nt));
+    wallGrad.addColorStop(0, mixEnvColor([218, 227, 238], [15, 25, 48], [16, 6, 36]));
+    wallGrad.addColorStop(0.55, mixEnvColor([238, 243, 249], [24, 39, 72], [38, 12, 68]));
+    wallGrad.addColorStop(1, mixEnvColor([223, 231, 240], [30, 48, 84], [24, 8, 52]));
     ctx.fillStyle = wallGrad;
     ctx.fillRect(0, 0, width, groundY);
+
+    // Неоновая сетка на фоне в Кибер-смене (5000+ м)
+    if (ct > 0.05) {
+        ctx.save();
+        ctx.strokeStyle = `rgba(0, 240, 255, ${0.11 * ct})`;
+        ctx.lineWidth = 1;
+        const gridStep = 54;
+        for (let gy = 48; gy < groundY; gy += gridStep) {
+            ctx.beginPath();
+            ctx.moveTo(0, gy);
+            ctx.lineTo(width, gy);
+            ctx.stroke();
+        }
+        for (let gx = -(bgOffset1 * 0.4 % gridStep); gx < width + gridStep; gx += gridStep) {
+            ctx.beginPath();
+            ctx.moveTo(gx, 0);
+            ctx.lineTo(gx, groundY);
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
 
     // Высокие окна под потолком
     const winStep = 440;
@@ -2031,9 +2100,9 @@ function drawBackground(dt) {
     const winH = isPortrait ? 46 : 64;
     for (let wx = -(bgOffset1 * 0.35 % winStep); wx < width + winStep; wx += winStep) {
         const winX = wx + 55;
-        ctx.fillStyle = mixColor([255, 255, 255], [12, 22, 44], nt, 0.78);
+        ctx.fillStyle = mixEnvColor([255, 255, 255], [12, 22, 44], [14, 5, 32], 0.78);
         ctx.fillRect(winX, winTop, 130, winH);
-        ctx.strokeStyle = mixColor([148, 163, 184], [51, 65, 85], nt);
+        ctx.strokeStyle = mixEnvColor([148, 163, 184], [51, 65, 85], [0, 240, 255]);
         ctx.lineWidth = 3;
         ctx.strokeRect(winX, winTop, 130, winH);
         ctx.beginPath();
@@ -2041,9 +2110,11 @@ function drawBackground(dt) {
         ctx.lineTo(winX + 65, winTop + winH);
         ctx.stroke();
 
-        // Звёздочки в окнах во время ночной смены
+        // Звёздочки в окнах во время ночной и кибер-смены
         if (nt > 0.35) {
-            ctx.fillStyle = `rgba(253, 224, 71, ${(nt - 0.35) * 1.1})`;
+            ctx.fillStyle = ct > 0.3
+                ? `rgba(0, 240, 255, ${0.75})`
+                : `rgba(253, 224, 71, ${(nt - 0.35) * 1.1})`;
             ctx.fillRect(winX + 24, winTop + 14, 2, 2);
             ctx.fillRect(winX + 94, winTop + 22, 2, 2);
             ctx.fillRect(winX + 46, winTop + 30, 1.5, 1.5);
@@ -2058,9 +2129,9 @@ function drawBackground(dt) {
         const doorX = dx + 120;
         const doorY = groundY - dockH;
 
-        ctx.fillStyle = mixColor([203, 213, 225], [30, 41, 66], nt);
+        ctx.fillStyle = mixEnvColor([203, 213, 225], [30, 41, 66], [30, 14, 58]);
         ctx.fillRect(doorX, doorY, dockW, dockH);
-        ctx.strokeStyle = mixColor([148, 163, 184], [51, 65, 85], nt);
+        ctx.strokeStyle = mixEnvColor([148, 163, 184], [51, 65, 85], [0, 220, 255]);
         ctx.lineWidth = 2;
         for (let sy = doorY + 26; sy < groundY; sy += 26) {
             ctx.beginPath();
@@ -2068,23 +2139,29 @@ function drawBackground(dt) {
             ctx.lineTo(doorX + dockW, sy);
             ctx.stroke();
         }
-        ctx.fillStyle = '#E30613';
+        ctx.save();
+        if (ct > 0.1) {
+            ctx.shadowColor = '#ff1744';
+            ctx.shadowBlur = 12 * ct;
+        }
+        ctx.fillStyle = mixEnvColor([227, 6, 19], [227, 6, 19], [255, 23, 68]);
         ctx.fillRect(doorX - 10, doorY - 10, 10, dockH + 10);
         ctx.fillRect(doorX + dockW, doorY - 10, 10, dockH + 10);
         ctx.fillRect(doorX - 10, doorY - 16, dockW + 20, 16);
+        ctx.restore();
 
         ctx.fillStyle = '#ffffff';
         ctx.font = '800 11px Inter, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('ДОК ОТГРУЗКИ', doorX + dockW / 2, doorY - 4);
+        ctx.fillText(ct > 0.5 ? 'КИБЕР-ДОК' : 'ДОК ОТГРУЗКИ', doorX + dockW / 2, doorY - 4);
 
         const blink = 0.45 + 0.55 * Math.sin(warehouseClock * 3 + dx);
-        ctx.fillStyle = `rgba(245, 158, 11, ${blink})`;
+        ctx.fillStyle = ct > 0.4 ? `rgba(0, 240, 255, ${blink})` : `rgba(245, 158, 11, ${blink})`;
         ctx.beginPath();
         ctx.arc(doorX + dockW + 5, doorY - 24, 6, 0, Math.PI * 2);
         ctx.fill();
 
-        // Праздничные плакаты "ПИК 2027" между доками (с 2000 м)
+        // Праздничные плакаты "ПИК 2027" между доками (с 3000 м)
         if (nyt > 0.02) {
             const posterW = 104;
             const posterH = 66;
@@ -2093,38 +2170,38 @@ function drawBackground(dt) {
 
             ctx.save();
             ctx.globalAlpha = nyt;
-            ctx.fillStyle = '#991b1b';
+            ctx.fillStyle = ct > 0.5 ? '#3b0764' : '#991b1b';
             ctx.beginPath();
             ctx.roundRect(posterX, posterY, posterW, posterH, 8);
             ctx.fill();
-            ctx.strokeStyle = '#fbbf24';
+            ctx.strokeStyle = ct > 0.5 ? '#00f0ff' : '#fbbf24';
             ctx.lineWidth = 2.5;
             ctx.stroke();
 
             ctx.fillStyle = '#fef3c7';
             ctx.font = '800 10px Inter, sans-serif';
             ctx.textAlign = 'center';
-            ctx.fillText('🎄 МАГНИТ РЦ', posterX + posterW / 2, posterY + 21);
+            ctx.fillText(ct > 0.5 ? '⚡ МАГНИТ РЦ' : '🎄 МАГНИТ РЦ', posterX + posterW / 2, posterY + 21);
 
-            ctx.fillStyle = '#fbbf24';
+            ctx.fillStyle = ct > 0.5 ? '#00f0ff' : '#fbbf24';
             ctx.font = '900 15px Inter, sans-serif';
-            ctx.fillText('ПИК 2027', posterX + posterW / 2, posterY + 42);
+            ctx.fillText(ct > 0.5 ? 'CYBER 2027' : 'ПИК 2027', posterX + posterW / 2, posterY + 42);
 
-            ctx.fillStyle = '#86efac';
+            ctx.fillStyle = ct > 0.5 ? '#ff4081' : '#86efac';
             ctx.font = '700 9px Inter, sans-serif';
-            ctx.fillText('С НОВЫМ ГОДОМ!', posterX + posterW / 2, posterY + 57);
+            ctx.fillText(ct > 0.5 ? 'СВЕРХЗВУК!' : 'С НОВЫМ ГОДОМ!', posterX + posterW / 2, posterY + 57);
             ctx.restore();
         }
     }
 
-    // 3. Потолочные светильники и тёпло-жёлтые лучи (особенно яркие ночью)
+    // 3. Потолочные светильники и лучи (тёпло-жёлтые ночью, неоново-голубые в Кибер-смене)
     const lampStep = isPortrait ? 270 : 390;
     const lampY = isPortrait ? 64 : 18;
     for (let lx = -(bgOffset1 * 0.9 % lampStep); lx < width + lampStep; lx += lampStep) {
         const cx = lx + 80;
         const beamGrad = ctx.createLinearGradient(cx, lampY + 8, cx, groundY);
-        beamGrad.addColorStop(0, mixColor([255, 255, 255], [253, 224, 71], nt, 0.24 + nt * 0.22));
-        beamGrad.addColorStop(0.7, mixColor([255, 255, 255], [251, 191, 36], nt, 0.04 + nt * 0.09));
+        beamGrad.addColorStop(0, mixEnvColor([255, 255, 255], [253, 224, 71], [0, 240, 255], 0.24 + nt * 0.22));
+        beamGrad.addColorStop(0.7, mixEnvColor([255, 255, 255], [251, 191, 36], [255, 23, 68], 0.04 + nt * 0.09));
         beamGrad.addColorStop(1, 'rgba(251, 191, 36, 0)');
         ctx.fillStyle = beamGrad;
         ctx.beginPath();
@@ -2135,13 +2212,13 @@ function drawBackground(dt) {
         ctx.closePath();
         ctx.fill();
 
-        ctx.fillStyle = mixColor([71, 85, 105], [30, 41, 59], nt);
+        ctx.fillStyle = mixEnvColor([71, 85, 105], [30, 41, 59], [28, 12, 54]);
         ctx.fillRect(cx - 42, lampY, 84, 8);
-        ctx.fillStyle = nt > 0.3 ? '#fef08a' : '#ffffff';
+        ctx.fillStyle = ct > 0.4 ? '#00f0ff' : (nt > 0.3 ? '#fef08a' : '#ffffff');
         ctx.fillRect(cx - 36, lampY + 6, 72, 4);
     }
 
-    // 4. Стеллажи (в портретном режиме 4–5 ярусов до потолка + гирлянды с 2000 м)
+    // 4. Стеллажи (в портретном режиме 4–5 ярусов до потолка + гирлянды с 3000 м + неон с 5000 м)
     const rackStep = Math.round((isPortrait ? 310 : 390) * Math.max(0.95, scale * 0.8));
     const rackW = Math.round((isPortrait ? 195 : 230) * Math.max(0.95, scale * 0.8));
     const topCeilingClearance = isPortrait ? 68 : 48;
@@ -2153,11 +2230,11 @@ function drawBackground(dt) {
 
     for (let rx = -(bgOffset2 % rackStep); rx < width + rackStep; rx += rackStep) {
         const ry = groundY - rackH;
-        ctx.fillStyle = mixColor([148, 163, 184], [71, 85, 105], nt);
+        ctx.fillStyle = mixEnvColor([148, 163, 184], [71, 85, 105], [68, 32, 118]);
         ctx.fillRect(rx, ry, 10, rackH);
         ctx.fillRect(rx + rackW - 10, ry, 10, rackH);
 
-        ctx.strokeStyle = mixColor([180, 192, 206], [82, 98, 122], nt);
+        ctx.strokeStyle = mixEnvColor([180, 192, 206], [82, 98, 122], [116, 56, 186]);
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(rx + 5, ry + 15);
@@ -2165,7 +2242,7 @@ function drawBackground(dt) {
         ctx.lineTo(rx + 5, ry + rackH * 0.85);
         ctx.stroke();
 
-        ctx.fillStyle = '#E30613';
+        ctx.fillStyle = ct > 0.5 ? '#ff1744' : '#E30613';
         ctx.fillRect(rx - 2, ry + 18, 14, 18);
         ctx.fillStyle = '#ffffff';
         ctx.font = '800 8px Inter, sans-serif';
@@ -2174,8 +2251,21 @@ function drawBackground(dt) {
 
         for (let lvl = 1; lvl <= levels; lvl++) {
             const by = groundY - Math.round(lvl * levelStepH);
-            ctx.fillStyle = mixColor([249, 115, 22], [234, 88, 12], nt);
+            ctx.save();
+            if (ct > 0.08) {
+                const isCyanBeam = lvl % 2 === 0;
+                ctx.fillStyle = mixEnvColor(
+                    [249, 115, 22],
+                    [234, 88, 12],
+                    isCyanBeam ? [0, 240, 255] : [255, 23, 68]
+                );
+                ctx.shadowColor = isCyanBeam ? '#00f0ff' : '#ff1744';
+                ctx.shadowBlur = 12 * ct;
+            } else {
+                ctx.fillStyle = mixColor([249, 115, 22], [234, 88, 12], nt);
+            }
             ctx.fillRect(rx, by, rackW, 7);
+            ctx.restore();
 
             const boxMaxH = Math.min(34, Math.round(levelStepH * 0.54));
             const b1w = Math.round(rackW * 0.25);
@@ -2193,7 +2283,7 @@ function drawBackground(dt) {
             ctx.fillStyle = boxColors[(lvl + 2) % boxColors.length];
             ctx.fillRect(rx + 28 + b1w + b2w, by - Math.round(boxMaxH * 0.85), b3w, Math.round(boxMaxH * 0.85));
 
-            // Мигающие разноцветные гирлянды на горизонтальных балках (с 2000 м)
+            // Мигающие разноцветные гирлянды на горизонтальных балках (с 3000 м)
             if (nyt > 0.02) {
                 ctx.save();
                 ctx.globalAlpha = nyt;
@@ -2225,13 +2315,13 @@ function drawBackground(dt) {
         }
     }
 
-    // 5. Потолочные стальные фермы, вентиляция и подвесные указатели (особенно выражены в портрете)
+    // 5. Потолочные стальные фермы, вентиляция и подвесные указатели
     const trussH = isPortrait ? 44 : 20;
-    ctx.fillStyle = mixColor([100, 116, 139], [30, 41, 59], nt);
+    ctx.fillStyle = mixEnvColor([100, 116, 139], [30, 41, 59], [28, 10, 56]);
     ctx.fillRect(0, 0, width, 8);
     ctx.fillRect(0, trussH, width, 6);
 
-    ctx.strokeStyle = mixColor([148, 163, 184], [51, 65, 85], nt);
+    ctx.strokeStyle = mixEnvColor([148, 163, 184], [51, 65, 85], [0, 210, 255]);
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     const trussStep = 56;
@@ -2245,9 +2335,9 @@ function drawBackground(dt) {
     if (isPortrait) {
         // Вентиляционная труба под потолочной фермой
         const ductY = trussH + 8;
-        ctx.fillStyle = mixColor([180, 192, 206], [51, 65, 85], nt);
+        ctx.fillStyle = mixEnvColor([180, 192, 206], [51, 65, 85], [44, 18, 82]);
         ctx.fillRect(0, ductY, width, 14);
-        ctx.fillStyle = mixColor([148, 163, 184], [30, 41, 59], nt);
+        ctx.fillStyle = mixEnvColor([148, 163, 184], [30, 41, 59], [255, 23, 68]);
         for (let vx = -(bgOffset1 * 0.6 % 130); vx < width + 130; vx += 130) {
             ctx.fillRect(vx, ductY - 2, 6, 18);
         }
@@ -2259,7 +2349,7 @@ function drawBackground(dt) {
         for (let sx = -(bgOffset1 * 0.75 % signStep); sx < width + signStep; sx += signStep) {
             const signX = sx + 90;
             const signY = ductY + 22;
-            ctx.strokeStyle = mixColor([100, 116, 139], [71, 85, 105], nt);
+            ctx.strokeStyle = mixEnvColor([100, 116, 139], [71, 85, 105], [0, 240, 255]);
             ctx.lineWidth = 2;
             ctx.beginPath();
             ctx.moveTo(signX + 22, ductY + 14);
@@ -2268,11 +2358,11 @@ function drawBackground(dt) {
             ctx.lineTo(signX + 108, signY);
             ctx.stroke();
 
-            ctx.fillStyle = mixColor([30, 41, 59], [15, 23, 42], nt);
+            ctx.fillStyle = mixEnvColor([30, 41, 59], [15, 23, 42], [20, 8, 42]);
             ctx.beginPath();
             ctx.roundRect(signX, signY, 130, 24, 6);
             ctx.fill();
-            ctx.strokeStyle = '#E30613';
+            ctx.strokeStyle = ct > 0.5 ? '#00f0ff' : '#E30613';
             ctx.lineWidth = 2;
             ctx.stroke();
 
@@ -2295,28 +2385,39 @@ function drawBackground(dt) {
             }
         }
         const my = m.y + Math.sin(m.phase) * 6;
-        ctx.fillStyle = mixColor([255, 255, 255], [253, 224, 71], nt, m.alpha + nt * 0.15);
+        ctx.fillStyle = mixEnvColor([255, 255, 255], [253, 224, 71], [0, 240, 255], m.alpha + nt * 0.15);
         ctx.beginPath();
         ctx.arc(m.x, my, m.r, 0, Math.PI * 2);
         ctx.fill();
     });
 
-    // 7. Полированный бетонный пол склада + тёмно-серый разрез пола с жёлто-чёрной полосой в портрете
+    // 7. Полированный бетонный пол склада + неоновая разметка в Кибер-смене
     const floorWallShift = 10;
     const deckBottom = isPortrait ? Math.min(height, groundY + 34) : height;
     const floorGrad = ctx.createLinearGradient(0, groundY - floorWallShift, 0, deckBottom);
-    floorGrad.addColorStop(0, mixColor([180, 192, 206], [30, 41, 59], nt));
-    floorGrad.addColorStop(0.3, mixColor([203, 213, 225], [42, 55, 80], nt));
-    floorGrad.addColorStop(1, mixColor([148, 163, 184], [22, 32, 52], nt));
+    floorGrad.addColorStop(0, mixEnvColor([180, 192, 206], [30, 41, 59], [22, 10, 48]));
+    floorGrad.addColorStop(0.3, mixEnvColor([203, 213, 225], [42, 55, 80], [32, 14, 64]));
+    floorGrad.addColorStop(1, mixEnvColor([148, 163, 184], [22, 32, 52], [14, 6, 34]));
     ctx.fillStyle = floorGrad;
     ctx.fillRect(0, groundY - floorWallShift, width, deckBottom - (groundY - floorWallShift));
 
-    // Фирменная красная разметка вдоль стены
-    ctx.fillStyle = '#E30613';
+    // Фирменная красная разметка вдоль стены (ярко светится в Кибер-смене)
+    ctx.save();
+    if (ct > 0.08) {
+        ctx.shadowColor = '#ff1744';
+        ctx.shadowBlur = 14 * ct;
+    }
+    ctx.fillStyle = mixEnvColor([227, 6, 19], [227, 6, 19], [255, 23, 68]);
     ctx.fillRect(0, groundY - floorWallShift, width, 5);
+    ctx.restore();
 
-    // Плиты пола
-    ctx.strokeStyle = mixColor([148, 163, 184], [51, 65, 85], nt, 0.65);
+    // Плиты пола и неоново-голубая разметка в Кибер-смене
+    ctx.save();
+    if (ct > 0.08) {
+        ctx.shadowColor = '#00f0ff';
+        ctx.shadowBlur = 10 * ct;
+    }
+    ctx.strokeStyle = mixEnvColor([148, 163, 184], [51, 65, 85], [0, 240, 255], 0.65 + ct * 0.25);
     ctx.lineWidth = 2;
     const tileStep = 170;
     for (let fx = -(floorOffset % tileStep); fx < width + tileStep; fx += tileStep) {
@@ -2325,193 +2426,8 @@ function drawBackground(dt) {
         ctx.lineTo(fx - 26, deckBottom);
         ctx.stroke();
 
-        ctx.fillStyle = mixColor([248, 250, 252], [148, 163, 184], nt, 0.55);
+        ctx.fillStyle = mixEnvColor([248, 250, 252], [148, 163, 184], [0, 240, 255], 0.55 + ct * 0.38);
         ctx.fillRect(fx + 25, groundY + 11, 58, 4);
-    }
-
-    // В портретном режиме оформляем пространство ниже groundY как тёмно-серый бетонный разрез с сигнальной полосой
-    if (isPortrait && deckBottom < height) {
-        const stripeY = deckBottom;
-        const stripeH = 14;
-
-        ctx.fillStyle = '#facc15';
-        ctx.fillRect(0, stripeY, width, stripeH);
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(0, stripeY, width, stripeH);
-        ctx.clip();
-        ctx.fillStyle = '#0f172a';
-        const hazardStep = 28;
-        for (let hx = -(floorOffset % hazardStep) - hazardStep; hx < width + hazardStep; hx += hazardStep) {
-            ctx.beginPath();
-            ctx.moveTo(hx, stripeY + stripeH);
-            ctx.lineTo(hx + 14, stripeY + stripeH);
-            ctx.lineTo(hx + 24, stripeY);
-            ctx.lineTo(hx + 10, stripeY);
-            ctx.closePath();
-            ctx.fill();
-        }
-        ctx.restore();
-
-        const slabY = stripeY + stripeH;
-        ctx.fillStyle = '#1e293b';
-        ctx.fillRect(0, slabY, width, height - slabY);
-        ctx.fillStyle = '#0f172a';
-        ctx.fillRect(0, slabY, width, 4);
-    }
-}
-
-// ============================================================================
-// 8. ОТРИСОВКА СПРАЙТОВ, КОМПАКТНОЙ ЛЕТЯЩЕЙ КОРОБКИ И ЭФФЕКТОВ
-// ============================================================================
-function drawFallbackEntity(type, x, y, w, h, animFrame, isGrounded, isHit, isDucking) {
-    ctx.save();
-    switch (type) {
-        case 'rokhlya': {
-            ctx.fillStyle = '#dc2626';
-            ctx.beginPath();
-            ctx.roundRect(x + w * 0.14, y + h * 0.68, w * 0.82, h * 0.14, 4);
-            ctx.roundRect(x + w * 0.14, y + h * 0.44, w * 0.22, h * 0.36, 5);
-            ctx.fill();
-            ctx.strokeStyle = '#991b1b';
-            ctx.lineWidth = Math.max(4, w * 0.05);
-            ctx.beginPath();
-            ctx.moveTo(x + w * 0.22, y + h * 0.46);
-            ctx.lineTo(x + w * 0.14, y + h * 0.08);
-            ctx.stroke();
-            ctx.strokeStyle = '#dc2626';
-            ctx.strokeRect(x + w * 0.08, y + h * 0.02, w * 0.14, h * 0.12);
-            ctx.fillStyle = '#1e293b';
-            ctx.beginPath();
-            ctx.arc(x + w * 0.22, y + h * 0.88, h * 0.11, 0, Math.PI * 2);
-            ctx.arc(x + w * 0.84, y + h * 0.91, h * 0.07, 0, Math.PI * 2);
-            ctx.fill();
-            break;
-        }
-        case 'pallet': {
-            ctx.fillStyle = '#b45309';
-            ctx.fillRect(x + 4, y + h * 0.84, w - 8, h * 0.14);
-            ctx.fillStyle = '#d97706';
-            ctx.strokeStyle = '#78350f';
-            ctx.lineWidth = 2;
-            const boxes = [
-                [0.08, 0.44, 0.42, 0.40],
-                [0.50, 0.44, 0.42, 0.40],
-                [0.14, 0.12, 0.38, 0.32],
-                [0.52, 0.18, 0.36, 0.26]
-            ];
-            boxes.forEach(([bx, by, bw, bh]) => {
-                ctx.fillRect(x + w * bx, y + h * by, w * bw, h * bh);
-                ctx.strokeRect(x + w * bx, y + h * by, w * bw, h * bh);
-                ctx.fillStyle = '#E30613';
-                ctx.fillRect(x + w * (bx + bw * 0.42), y + h * by, w * 0.08, h * bh);
-                ctx.fillStyle = '#d97706';
-            });
-            break;
-        }
-        case 'cage': {
-            ctx.fillStyle = '#cbd5e1';
-            ctx.fillRect(x + w * 0.08, y + h * 0.14, w * 0.84, h * 0.72);
-            ctx.fillStyle = '#f59e0b';
-            ctx.fillRect(x + w * 0.14, y + h * 0.20, w * 0.72, h * 0.62);
-            ctx.strokeStyle = '#475569';
-            ctx.lineWidth = 3;
-            ctx.strokeRect(x + w * 0.06, y + h * 0.06, w * 0.88, h * 0.80);
-            for (let gx = 0.25; gx <= 0.75; gx += 0.25) {
-                ctx.beginPath();
-                ctx.moveTo(x + w * gx, y + h * 0.06);
-                ctx.lineTo(x + w * gx, y + h * 0.86);
-                ctx.stroke();
-            }
-            ctx.fillStyle = '#0f172a';
-            ctx.beginPath();
-            ctx.arc(x + w * 0.22, y + h * 0.92, h * 0.07, 0, Math.PI * 2);
-            ctx.arc(x + w * 0.78, y + h * 0.92, h * 0.07, 0, Math.PI * 2);
-            ctx.fill();
-            break;
-        }
-        case 'bale': {
-            ctx.fillStyle = '#c28e54';
-            ctx.beginPath();
-            ctx.roundRect(x, y, w, h, 8);
-            ctx.fill();
-            ctx.strokeStyle = '#78350f';
-            ctx.lineWidth = 2;
-            ctx.stroke();
-            ctx.strokeStyle = '#e2e8f0';
-            ctx.lineWidth = 4;
-            ctx.beginPath();
-            ctx.moveTo(x + w * 0.28, y);
-            ctx.lineTo(x + w * 0.28, y + h);
-            ctx.moveTo(x + w * 0.72, y);
-            ctx.lineTo(x + w * 0.72, y + h);
-            ctx.moveTo(x, y + h * 0.35);
-            ctx.lineTo(x + w, y + h * 0.35);
-            ctx.moveTo(x, y + h * 0.7);
-            ctx.lineTo(x + w, y + h * 0.7);
-            ctx.stroke();
-            break;
-        }
-        case 'barrier': {
-            drawFlyingBox(x, y, w, h, 0, false);
-            break;
-        }
-        case 'bonus': {
-            ctx.fillStyle = '#E30613';
-            ctx.beginPath();
-            ctx.moveTo(x + w * 0.16, y + h * 0.24);
-            ctx.lineTo(x + w * 0.84, y + h * 0.24);
-            ctx.lineTo(x + w * 0.74, y + h * 0.96);
-            ctx.lineTo(x + w * 0.26, y + h * 0.96);
-            ctx.closePath();
-            ctx.fill();
-            ctx.fillStyle = '#d6a874';
-            ctx.fillRect(x + w * 0.20, y + h * 0.44, w * 0.60, h * 0.28);
-            ctx.fillStyle = '#ffffff';
-            ctx.beginPath();
-            ctx.roundRect(x + w * 0.10, y + h * 0.12, w * 0.80, h * 0.14, 5);
-            ctx.fill();
-            ctx.font = `900 ${Math.round(h * 0.22)}px Inter, sans-serif`;
-            ctx.textAlign = 'center';
-            ctx.fillText('M', x + w * 0.5, y + h * 0.66);
-            break;
-        }
-        default: {
-            const stride = isGrounded && !isHit ? (animFrame === 0 ? -5 : 5) : 0;
-            const bodyY = isDucking ? y + h * 0.25 : y + h * 0.34;
-            const bodyH = isDucking ? h * 0.55 : h * 0.42;
-
-            ctx.fillStyle = '#334155';
-            ctx.beginPath();
-            ctx.roundRect(x + w * 0.22, bodyY, w * 0.56, bodyH, 10);
-            ctx.fill();
-            ctx.fillStyle = '#E30613';
-            ctx.beginPath();
-            ctx.roundRect(x + w * 0.26, bodyY + 2, w * 0.48, bodyH * 0.6, 8);
-            ctx.fill();
-
-            ctx.fillStyle = '#ea580c';
-            ctx.beginPath();
-            ctx.arc(x + w * 0.52, isDucking ? y + h * 0.32 : y + h * 0.24, w * 0.23, 0, Math.PI * 2);
-            ctx.fill();
-
-            ctx.fillStyle = '#ffffff';
-            ctx.beginPath();
-            ctx.arc(x + w * 0.52, isDucking ? y + h * 0.25 : y + h * 0.17, w * 0.24, Math.PI, 0);
-            ctx.fill();
-            ctx.fillRect(x + w * 0.48, isDucking ? y + h * 0.22 : y + h * 0.14, w * 0.34, 5);
-
-            ctx.strokeStyle = '#1e293b';
-            ctx.lineWidth = Math.max(6, w * 0.1);
-            ctx.lineCap = 'round';
-            ctx.beginPath();
-            ctx.moveTo(x + w * 0.42, y + h * 0.74);
-            ctx.lineTo(x + w * 0.36 - stride, y + h * 0.94);
-            ctx.moveTo(x + w * 0.58, y + h * 0.74);
-            ctx.lineTo(x + w * 0.64 + stride, y + h * 0.94);
-            ctx.stroke();
-            break;
-        }
     }
     ctx.restore();
 }
@@ -2625,6 +2541,166 @@ function drawFlyingBox(x, y, w, h, bobOffset, isTurbo) {
     ctx.restore();
 }
 
+/**
+ * Бонус «Запасная каска» — белая защитная каска с красной буквой «М» в голубом светящемся ореоле
+ */
+function drawHelmetBonus(x, y, w, h) {
+    const cx = x + w / 2;
+    const cy = y + h / 2;
+    ctx.save();
+
+    // Голубой светящийся ореол
+    const glow = ctx.createRadialGradient(cx, cy, w * 0.12, cx, cy, w * 0.65);
+    glow.addColorStop(0, 'rgba(56, 189, 248, 0.55)');
+    glow.addColorStop(0.65, 'rgba(14, 165, 233, 0.22)');
+    glow.addColorStop(1, 'rgba(14, 165, 233, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(cx, cy, w * 0.65, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Купол белой защитной каски
+    ctx.shadowColor = '#38bdf8';
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#0284c7';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(cx, cy + h * 0.08, w * 0.36, Math.PI, 0, false);
+    ctx.lineTo(cx + w * 0.44, cy + h * 0.14);
+    ctx.quadraticCurveTo(cx, cy + h * 0.24, cx - w * 0.44, cy + h * 0.14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Ребро жёсткости на макушке
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#e0f2fe';
+    ctx.beginPath();
+    ctx.roundRect(cx - w * 0.07, cy - h * 0.29, w * 0.14, h * 0.22, 4);
+    ctx.fill();
+
+    // Козырёк
+    ctx.fillStyle = '#f1f5f9';
+    ctx.beginPath();
+    ctx.roundRect(cx - w * 0.45, cy + h * 0.10, w * 0.90, h * 0.11, 5);
+    ctx.fill();
+    ctx.strokeStyle = '#0284c7';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    // Фирменная красная буква «М» по центру каски
+    ctx.fillStyle = '#E30613';
+    ctx.font = `900 ${Math.round(h * 0.30)}px Inter, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('М', cx, cy - h * 0.02);
+
+    ctx.restore();
+}
+
+/**
+ * Бонус «Сканер ТСД» — чёрно-красный терминал сбора данных с зелёным лазерным лучом
+ */
+function drawScannerBonus(x, y, w, h) {
+    const cx = x + w / 2;
+    const cy = y + h / 2;
+    ctx.save();
+
+    // Зелёный лазерный луч, бьющий вперёд-вниз из сканера
+    const laserGrad = ctx.createLinearGradient(x, cy, x - w * 1.15, cy + h * 0.35);
+    laserGrad.addColorStop(0, 'rgba(34, 197, 94, 0.85)');
+    laserGrad.addColorStop(1, 'rgba(34, 197, 94, 0)');
+    ctx.fillStyle = laserGrad;
+    ctx.beginPath();
+    ctx.moveTo(x + w * 0.12, cy - h * 0.18);
+    ctx.lineTo(x - w * 1.1, cy - h * 0.32);
+    ctx.lineTo(x - w * 1.1, cy + h * 0.45);
+    ctx.lineTo(x + w * 0.12, cy + h * 0.04);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = '#4ade80';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x + w * 0.10, cy - h * 0.08);
+    ctx.lineTo(x - w * 0.95, cy + h * 0.08);
+    ctx.stroke();
+
+    // Свечение вокруг ТСД
+    ctx.shadowColor = 'rgba(34, 197, 94, 0.65)';
+    ctx.shadowBlur = 10;
+
+    // Корпус ТСД (чёрный с фирменным красным бампером)
+    ctx.translate(cx, cy);
+    ctx.rotate(-0.18);
+    const bw = w * 0.54;
+    const bh = h * 0.84;
+
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.roundRect(-bw / 2, -bh / 2, bw, bh, 7);
+    ctx.fill();
+    ctx.strokeStyle = '#E30613';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Красная верхняя сканирующая головка
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#E30613';
+    ctx.beginPath();
+    ctx.roundRect(-bw / 2 - 1, -bh / 2, bw + 2, bh * 0.22, [6, 6, 2, 2]);
+    ctx.fill();
+
+    // Экран ТСД с зелёной строкой сканирования
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(-bw * 0.36, -bh * 0.22, bw * 0.72, bh * 0.38);
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(-bw * 0.28, -bh * 0.10, bw * 0.56, 3);
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(-bw * 0.28, 0, bw * 0.42, 2);
+
+    // Кнопки клавиатуры ТСД
+    ctx.fillStyle = '#cbd5e1';
+    for (let r = 0; r < 2; r++) {
+        for (let c = 0; c < 3; c++) {
+            ctx.fillRect(-bw * 0.30 + c * (bw * 0.22), bh * 0.22 + r * (bh * 0.12), bw * 0.14, bh * 0.07);
+        }
+    }
+
+    ctx.restore();
+}
+
+/**
+ * Мигающее предупреждение у правого края экрана перед подлётом ускоренной коробки
+ */
+function drawFastWarning(obsY, obsH) {
+    const pulse = 0.55 + 0.45 * Math.sin(warehouseClock * 16);
+    const radius = Math.round(18 * Math.max(0.85, scale));
+    const wx = width - radius - 14;
+    const wy = obsY + obsH / 2;
+
+    ctx.save();
+    ctx.globalAlpha = pulse;
+    ctx.shadowColor = '#ef4444';
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = '#dc2626';
+    ctx.beginPath();
+    ctx.arc(wx, wy, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `900 ${Math.round(radius * 1.05)}px Inter, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('⚠️', wx, wy + 1);
+    ctx.restore();
+}
+
 function drawSticker(spriteObj, fallbackType, x, y, w, h, animFrame, isGrounded, isHit, isDucking, allowWide) {
     if (spriteObj && spriteObj.ready && spriteObj.drawable) {
         const img = spriteObj.drawable;
@@ -2652,83 +2728,333 @@ function drawSticker(spriteObj, fallbackType, x, y, w, h, animFrame, isGrounded,
     }
 }
 
-function spawnDust(x, y, count, color) {
+/**
+ * Запасная векторная отрисовка персонажей и препятствий (если PNG-спрайты не загружены)
+ */
+function drawFallbackEntity(type, x, y, w, h, animFrame, isGrounded, isHit, isDucking) {
+    ctx.save();
+    switch (type) {
+        case 'lynx': {
+            const stride = isGrounded && !isHit && !isDucking ? (animFrame === 0 ? 1 : -1) : 0;
+            const bodyH = isDucking ? h * 0.62 : h * 0.44;
+            const bodyY = isDucking ? y + h * 0.28 : y + h * 0.34;
+            const headR = Math.min(w, h) * (isDucking ? 0.28 : 0.23);
+            const headX = isDucking ? x + w * 0.72 : x + w * 0.56;
+            const headY = isDucking ? y + h * 0.36 : y + h * 0.24;
+
+            // Ноги
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = Math.max(5, w * 0.1);
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            if (isDucking) {
+                ctx.moveTo(x + w * 0.22, y + h * 0.76);
+                ctx.lineTo(x + w * 0.84, y + h * 0.88);
+            } else {
+                ctx.moveTo(x + w * 0.44, bodyY + bodyH - 4);
+                ctx.lineTo(x + w * (0.36 + stride * 0.14), y + h - 4);
+                ctx.moveTo(x + w * 0.58, bodyY + bodyH - 4);
+                ctx.lineTo(x + w * (0.64 - stride * 0.14), y + h - 4);
+            }
+            ctx.stroke();
+
+            // Фирменная красно-серая жилетка «Магнит»
+            ctx.fillStyle = '#E30613';
+            ctx.beginPath();
+            ctx.roundRect(x + w * 0.22, bodyY, w * 0.54, bodyH, 10);
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.font = `900 ${Math.max(11, Math.round(h * 0.18))}px Inter, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('М', x + w * 0.49, bodyY + bodyH * 0.52);
+
+            // Голова рыси и белая каска
+            ctx.fillStyle = '#ea9a4c';
+            ctx.beginPath();
+            ctx.arc(headX, headY, headR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(headX, headY - headR * 0.22, headR * 1.05, Math.PI, 0);
+            ctx.fill();
+            ctx.strokeStyle = '#cbd5e1';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            break;
+        }
+        case 'rokhlya': {
+            ctx.fillStyle = '#f59e0b';
+            ctx.beginPath();
+            ctx.roundRect(x + w * 0.08, y + h * 0.68, w * 0.84, h * 0.2, 6);
+            ctx.fill();
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(x + w * 0.72, y + h * 0.14, w * 0.1, h * 0.58);
+            ctx.beginPath();
+            ctx.arc(x + w * 0.22, y + h * 0.9, h * 0.1, 0, Math.PI * 2);
+            ctx.arc(x + w * 0.78, y + h * 0.9, h * 0.1, 0, Math.PI * 2);
+            ctx.fill();
+            break;
+        }
+        case 'pallet': {
+            ctx.fillStyle = '#b45309';
+            ctx.fillRect(x + 4, y + h * 0.82, w - 8, h * 0.18);
+            ctx.fillStyle = '#d9a066';
+            ctx.beginPath();
+            ctx.roundRect(x + 6, y + h * 0.08, w - 12, h * 0.74, 8);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(226, 232, 240, 0.8)';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(x + 6, y + h * 0.08, w - 12, h * 0.74);
+            break;
+        }
+        case 'cage': {
+            ctx.strokeStyle = '#475569';
+            ctx.lineWidth = 4;
+            ctx.strokeRect(x + 8, y + 6, w - 16, h - 18);
+            ctx.fillStyle = '#E30613';
+            ctx.fillRect(x + 12, y + h * 0.25, w - 24, h * 0.25);
+            ctx.fillStyle = '#d9a066';
+            ctx.fillRect(x + 12, y + h * 0.54, w - 24, h * 0.3);
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.arc(x + w * 0.24, y + h - 6, 7, 0, Math.PI * 2);
+            ctx.arc(x + w * 0.76, y + h - 6, 7, 0, Math.PI * 2);
+            ctx.fill();
+            break;
+        }
+        case 'bale': {
+            ctx.fillStyle = '#c28e54';
+            ctx.beginPath();
+            ctx.roundRect(x, y, w, h, 8);
+            ctx.fill();
+            ctx.strokeStyle = '#78350f';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(x + w * 0.28, y);
+            ctx.lineTo(x + w * 0.28, y + h);
+            ctx.moveTo(x + w * 0.72, y);
+            ctx.lineTo(x + w * 0.72, y + h);
+            ctx.moveTo(x, y + h * 0.35);
+            ctx.lineTo(x + w, y + h * 0.35);
+            ctx.moveTo(x, y + h * 0.7);
+            ctx.lineTo(x + w, y + h * 0.7);
+            ctx.stroke();
+            break;
+        }
+        case 'barrier': {
+            drawFlyingBox(x, y, w, h, 0, false);
+            break;
+        }
+        case 'bonus': {
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.roundRect(x + w * 0.18, y + h * 0.22, w * 0.64, h * 0.72, 8);
+            ctx.fill();
+            ctx.fillStyle = '#E30613';
+            ctx.fillRect(x + w * 0.18, y + h * 0.44, w * 0.64, h * 0.26);
+            ctx.fillStyle = '#1e293b';
+            ctx.beginPath();
+            ctx.roundRect(x + w * 0.12, y + h * 0.12, w * 0.76, h * 0.14, 5);
+            ctx.fill();
+            break;
+        }
+    }
+    ctx.restore();
+}
+
+/**
+ * Бетонный разрез пола с жёлто-чёрной сигнальной полосой в портретном режиме (под кнопками)
+ */
+function drawPortraitConcreteDeck() {
+    if (!isPortrait) return;
+    const deckTop = Math.min(height, groundY + 34);
+    const deckH = height - deckTop;
+    if (deckH <= 0) return;
+
+    const stripeH = 12;
+    ctx.save();
+
+    // Тёмно-серый бетонный разрез
+    const deckGrad = ctx.createLinearGradient(0, deckTop, 0, height);
+    deckGrad.addColorStop(0, cyberFactor > 0.4 ? '#1e1035' : '#1e293b');
+    deckGrad.addColorStop(1, cyberFactor > 0.4 ? '#0f071f' : '#0f172a');
+    ctx.fillStyle = deckGrad;
+    ctx.fillRect(0, deckTop, width, deckH);
+
+    // Жёлто-чёрная диагональная сигнальная полоса на срезе пола
+    ctx.beginPath();
+    ctx.rect(0, deckTop, width, stripeH);
+    ctx.clip();
+    ctx.fillStyle = cyberFactor > 0.4 ? '#00f0ff' : '#facc15';
+    ctx.fillRect(0, deckTop, width, stripeH);
+    ctx.fillStyle = '#0f172a';
+    const step = 28;
+    for (let sx = -step - (floorOffset % step); sx < width + step * 2; sx += step) {
+        ctx.beginPath();
+        ctx.moveTo(sx, deckTop + stripeH);
+        ctx.lineTo(sx + 12, deckTop);
+        ctx.lineTo(sx + 24, deckTop);
+        ctx.lineTo(sx + 12, deckTop + stripeH);
+        ctx.closePath();
+        ctx.fill();
+    }
+    ctx.restore();
+}
+
+// ============================================================================
+// 8. ЧАСТИЦЫ, СПАВНЕРЫ И ОСНОВНОЙ ИГРОВОЙ ЦИКЛ
+// ============================================================================
+function spawnDust(x, y, count = 6, color = '#cbd5e1') {
     for (let i = 0; i < count; i++) {
         particles.push({
-            x: x + (Math.random() - 0.5) * 20,
+            x: x + (Math.random() - 0.5) * 16,
             y: y - Math.random() * 8,
-            vx: -1.5 - Math.random() * 4.5,
-            vy: -1 - Math.random() * 3.5,
-            r: 2.5 + Math.random() * 4,
-            alpha: 0.85,
-            color: color || '#cbd5e1'
+            vx: (Math.random() - 0.65) * 4.2,
+            vy: -Math.random() * 3.8 - 0.6,
+            r: 2.5 + Math.random() * 4.5,
+            life: 20 + Math.random() * 14,
+            maxLife: 34,
+            color
         });
     }
 }
 
-function addFloatingText(x, y, text, color) {
+function spawnFloatingText(x, y, text, color = '#fbbf24') {
     floatingTexts.push({
-        x: x,
-        y: y,
-        vy: -1.8,
-        alpha: 1,
-        text: text,
-        color: color || '#0f172a'
+        x,
+        y,
+        text,
+        color,
+        life: 52,
+        maxLife: 52
     });
+}
+
+function createBarrierObstacle(xPos, allowFast) {
+    const bw = Math.round(52 * scale);
+    const bh = Math.round(44 * scale);
+    // Высота на уровне каски стоящей рыси, чтобы в подкате свободно проскальзывать снизу
+    const by = groundY - player.duckHeight - bh - Math.round(10 * scale);
+    const isFast = allowFast && score >= 2000 && Math.random() < 0.4;
+    return {
+        type: 'barrier',
+        x: isFast ? Math.max(xPos, width + 240) : xPos,
+        y: by,
+        width: bw,
+        height: bh,
+        fast: isFast,
+        bobPhase: Math.random() * Math.PI * 2,
+        passed: false
+    };
 }
 
 function spawnObstacle() {
-    const types = [
-        { type: 'rokhlya', w: Math.round(118 * scale), h: Math.round(92 * scale), isAir: false },
-        { type: 'pallet', w: Math.round(112 * scale), h: Math.round(112 * scale), isAir: false },
-        { type: 'bale', w: Math.round(108 * scale), h: Math.round(104 * scale), isAir: false },
-        { type: 'cage', w: Math.round(110 * scale), h: Math.round(140 * scale), isAir: false },
-        { type: 'barrier', w: Math.round(52 * scale), h: Math.round(44 * scale), isAir: true }
-    ];
-    const c = types[Math.floor(Math.random() * types.length)];
-    // Компактная коробка летит на уровне каски стоящей рыси, свободно пропуская рысь в подкате
-    const airBottom = groundY - player.duckHeight - Math.round(14 * scale);
-    const yPos = c.isAir ? (airBottom - c.h) : (groundY - c.h);
+    const pool = ['rokhlya', 'pallet', 'bale', 'cage', 'barrier'];
+    const type = pool[Math.floor(Math.random() * pool.length)];
 
+    if (type === 'barrier') {
+        obstacles.push(createBarrierObstacle(width + 40, true));
+        return;
+    }
+
+    let w, h;
+    if (type === 'rokhlya') {
+        w = Math.round(74 * scale);
+        h = Math.round(52 * scale);
+    } else if (type === 'pallet') {
+        w = Math.round(70 * scale);
+        h = Math.round(62 * scale);
+    } else if (type === 'bale') {
+        w = Math.round(66 * scale);
+        h = Math.round(56 * scale);
+    } else {
+        // Высокая тележка (cage) — требует зажатого прыжка
+        w = Math.round(68 * scale);
+        h = Math.round(92 * scale);
+    }
+
+    const startX = width + 40;
     obstacles.push({
-        type: c.type,
-        x: width + 60,
-        y: yPos,
-        width: c.w,
-        height: c.h,
-        passed: false,
-        bob: Math.random() * Math.PI * 2
+        type,
+        x: startX,
+        y: groundY - h,
+        width: w,
+        height: h,
+        fast: false,
+        bobPhase: 0,
+        passed: false
     });
+
+    // Комбо-связка после 1500 м: напольная rokhlya/bale + летящая коробка за ней
+    if (score >= 1500 && (type === 'rokhlya' || type === 'bale') && Math.random() < 0.25) {
+        const comboGap = Math.round((isPortrait ? 310 : 340) * Math.max(0.92, scale));
+        obstacles.push(createBarrierObstacle(startX + w + comboGap, false));
+        nextObstacleTimer += isPortrait ? 38 : 30;
+    }
 }
 
 function spawnBonus() {
-    const bw = Math.round(66 * scale);
-    const bh = Math.round(76 * scale);
+    const size = Math.round(54 * scale);
+    const flyHeight = Math.round((84 + Math.random() * 52) * scale);
     bonuses.push({
-        x: width + 60,
-        y: groundY - player.standHeight - Math.round(42 * scale),
-        width: bw,
-        height: bh,
-        bob: 0
+        kind: 'coffee',
+        x: width + 40,
+        y: groundY - flyHeight - size * 0.5,
+        width: size,
+        height: size,
+        phase: Math.random() * Math.PI * 2
     });
 }
 
-// ============================================================================
-// 9. ГЛАВНЫЙ ЦИКЛ ОБНОВЛЕНИЯ И ОТРИСОВКИ
-// ============================================================================
-function updateAndDraw(ts) {
-    const rawDt = (ts - lastTime) / 16.67;
-    const dt = (rawDt > 0 && rawDt < 3) ? rawDt : 1;
-    const dtSec = dt * (1 / 60);
-    lastTime = ts;
+function spawnHelmetBonus() {
+    const bw = Math.round(56 * scale);
+    const bh = Math.round(52 * scale);
+    const flyHeight = Math.round((76 + Math.random() * 48) * scale);
+    bonuses.push({
+        kind: 'helmet',
+        x: width + 50,
+        y: groundY - flyHeight - bh * 0.5,
+        width: bw,
+        height: bh,
+        phase: Math.random() * Math.PI * 2
+    });
+}
 
-    // Плавный переход между сменами: День (0-1000 м) -> Ночь (1000-2000 м) -> Новогодний пик (2000+ м)
-    const targetNight = shiftStage >= 1 ? 1 : 0;
-    const targetNy = shiftStage >= 2 ? 1 : 0;
-    nightFactor += (targetNight - nightFactor) * Math.min(1, dt * 0.025);
-    nyFactor += (targetNy - nyFactor) * Math.min(1, dt * 0.03);
+function spawnScannerBonus() {
+    const bw = Math.round(52 * scale);
+    const bh = Math.round(56 * scale);
+    // Летит высоко в воздухе — достаётся только зажатым высоким прыжком
+    const flyHeight = Math.round(182 * scale);
+    bonuses.push({
+        kind: 'scanner',
+        x: width + 50,
+        y: groundY - flyHeight,
+        width: bw,
+        height: bh,
+        phase: Math.random() * Math.PI * 2
+    });
+}
 
-    updateBackgroundMusic(dtSec);
+function launchDebris(obs) {
+    flyingDebris.push({
+        type: obs.type,
+        x: obs.x,
+        y: obs.y,
+        width: obs.width,
+        height: obs.height,
+        vx: speed * 1.15 + 4,
+        vy: -10.5 * Math.sqrt(scale),
+        rot: 0,
+        vrot: 0.22
+    });
+}
+
+function updateAndDraw(dt, dtSec) {
+    ctx.clearRect(0, 0, width, height);
 
     ctx.save();
     if (screenShake > 0.2) {
@@ -2740,317 +3066,476 @@ function updateAndDraw(ts) {
         screenShake = 0;
     }
 
-    ctx.clearRect(-20, -20, width + 40, height + 40);
+    // Прокрутка фона и обновление музыки
+    if (gameState === 'PLAYING') {
+        bgOffset1 += speed * 0.22 * dt;
+        bgOffset2 += speed * 0.52 * dt;
+        floorOffset += speed * dt;
+    }
+    updateBackgroundMusic(dtSec);
+
+    // Плавный переход атмосферы (ночь, новогодний пик, кибер-смена)
+    const targetNight = shiftStage >= 1 ? 1 : 0;
+    const targetNy = shiftStage >= 2 ? 1 : 0;
+    const targetCyber = shiftStage >= 3 ? 1 : 0;
+    nightFactor += (targetNight - nightFactor) * Math.min(1, 0.025 * dt);
+    nyFactor += (targetNy - nyFactor) * Math.min(1, 0.025 * dt);
+    cyberFactor += (targetCyber - cyberFactor) * Math.min(1, 0.025 * dt);
+
+    drawBackground(dt);
+    drawPortraitConcreteDeck();
 
     if (gameState === 'PLAYING') {
-        // Постоянная базовая скорость + ускорение только в режиме Турбо
-        speed = baseSpeed;
-        const curSpeed = player.turboTimer > 0 ? speed * 1.35 : speed;
+        // Плавный разгон скорости (+1% за каждые 100 м, с потолком 1.45x ПК / 1.35x портрет)
+        const maxSpeedMult = isPortrait ? 1.35 : 1.45;
+        const distMult = Math.min(maxSpeedMult, 1 + (score / 100) * 0.01);
+        const turboMult = player.turboTimer > 0 ? 1.35 : 1;
+        const targetSpeed = baseSpeed * distMult * turboMult;
+        speed += (targetSpeed - speed) * Math.min(1, 0.08 * dt);
 
-        bgOffset1 += curSpeed * 0.25 * dt;
-        bgOffset2 += curSpeed * 0.5 * dt;
-        floorOffset += curSpeed * dt;
-
-        score += (curSpeed * 0.04) * (player.turboTimer > 0 ? 2 : 1) * dt;
+        // Начисление дистанции
+        score += speed * 0.14 * (player.turboTimer > 0 ? 2 : 1) * dt;
         const m = Math.floor(score);
         scoreDisplay.textContent = m;
         updateRankProgress(m);
 
-        // Проверка смены времени суток и Новогоднего пика
-        if (m >= 1000 && shiftStage === 0) {
-            shiftStage = 1;
-            showQuip("🌙 Ночная смена началась!");
-        }
-        if (m >= 2000 && shiftStage < 2) {
-            shiftStage = 2;
-            showQuip("🎄 Новогодний пик! Держи темп!");
-        }
-
-        // Проверка ачивок по дистанции
-        if (m >= 1000) unlockAchievement('brisk_start');
-        if (m >= 3000) unlockAchievement('marathon');
-        if (m >= 5000) unlockAchievement('supersonic');
-
+        // Проверка повышения звания
         const rankNow = getRank(m);
         if (rankNow !== currentRankName) {
             currentRankName = rankNow;
             showRankBanner(rankNow);
         }
 
-        // Таймер минимального подката при быстром свайпе на телефоне
-        if (player.duckHoldTimer > 0) {
-            player.duckHoldTimer -= dt;
-            if (player.duckHoldTimer <= 0) {
-                player.duckHoldTimer = 0;
-                if (!isDuckPressed && !isTouchDuckHeld && player.isDucking) {
-                    setDuckState(false);
-                }
-            }
+        // Проверка этапов смены
+        if (m >= 1500 && shiftStage < 1) {
+            shiftStage = 1;
+            showQuip("🌙 Ночная смена началась!");
+        }
+        if (m >= 3000 && shiftStage < 2) {
+            shiftStage = 2;
+            showQuip("🎄 Новогодний пик! Держи темп!");
+        }
+        if (m >= 5000 && shiftStage < 3) {
+            shiftStage = 3;
+            showQuip("⚡ КИБЕР-СМЕНА! Склад перешёл на сверхзвук!");
         }
 
-        // Буфер прыжка 100 мс
-        if (player.jumpBufferMs > 0) {
-            player.jumpBufferMs = Math.max(0, player.jumpBufferMs - dt * 16.67);
-        }
+        // Ачивки по дистанции
+        if (m >= 1000) unlockAchievement('brisk_start');
+        if (m >= 3000) unlockAchievement('marathon');
+        if (m >= 5000) unlockAchievement('supersonic');
 
+        // Таймер Турбо-режима
         if (player.turboTimer > 0) {
-            player.turboTimer -= dt;
-            turboBarFill.style.width = Math.max(0, (player.turboTimer / TURBO_MAX) * 100) + '%';
-            if (player.turboTimer < 60) turboBadge.classList.add('ending');
+            player.turboTimer = Math.max(0, player.turboTimer - dt);
+            turboBadge.style.display = 'block';
+            turboBarFill.style.width = ((player.turboTimer / TURBO_MAX) * 100).toFixed(1) + '%';
+            turboBadge.classList.toggle('ending', player.turboTimer < 60);
+            if (Math.random() < 0.35 * dt) {
+                spawnDust(player.x + 12, player.y + player.height * 0.72, 1, '#f59e0b');
+            }
             if (player.turboTimer <= 0) {
-                player.turboTimer = 0;
                 turboBadge.style.display = 'none';
                 turboBadge.classList.remove('ending');
             }
         }
 
-        if (isJumpPressed && !player.isGrounded && !player.fastFalling && player.jumpHoldTimer < player.maxJumpHold && player.vy < 0) {
-            player.vy -= 0.45 * scale * dt;
-            player.jumpHoldTimer += dt;
+        // Таймер неуязвимости после срабатывания запасной каски
+        if (player.invulnTimer > 0) {
+            player.invulnTimer = Math.max(0, player.invulnTimer - dt);
         }
 
-        const gravMult = player.fastFalling ? 2.4 : 1;
-        player.vy += player.gravity * gravMult * dt;
-        player.y += player.vy * dt;
+        // Таймер минимального подката при быстром свайпе на телефоне
+        if (player.duckHoldTimer > 0) {
+            player.duckHoldTimer = Math.max(0, player.duckHoldTimer - dt);
+            if (player.duckHoldTimer <= 0 && !isDuckPressed && !isTouchDuckHeld) {
+                setDuckState(false);
+            }
+        }
 
-        if (player.y >= groundY - player.height) {
-            if (!player.isGrounded) {
-                player.squashX = 1.18;
-                player.squashY = 0.84;
-                spawnDust(player.x + player.width * 0.5, groundY, 6, '#94a3b8');
-                if (player.fastFalling || isDuckPressed || isTouchDuckHeld || player.duckHoldTimer > 0) {
+        // Буфер прыжка (100 мс)
+        if (player.jumpBufferMs > 0) {
+            player.jumpBufferMs = Math.max(0, player.jumpBufferMs - dtSec * 1000);
+        }
+
+        // Физика прыжка и приземления рыси
+        if (!player.isGrounded) {
+            if (isJumpPressed && player.vy < 0 && player.jumpHoldTimer < player.maxJumpHold) {
+                player.vy -= 0.45 * scale * dt;
+                player.jumpHoldTimer += dt;
+            }
+            const gravMult = player.fastFalling ? 2.4 : 1;
+            player.vy += player.gravity * gravMult * dt;
+            player.y += player.vy * dt;
+
+            const floorTop = groundY - player.height;
+            if (player.y >= floorTop) {
+                player.y = floorTop;
+                player.vy = 0;
+                player.isGrounded = true;
+                player.fastFalling = false;
+                player.squashX = 1.14;
+                player.squashY = 0.86;
+                spawnDust(player.x + player.width * 0.45, groundY, 5, '#94a3b8');
+
+                if (player.jumpBufferMs > 0) {
+                    executeJump();
+                } else if (isDuckPressed || isTouchDuckHeld || player.duckHoldTimer > 0) {
                     setDuckState(true);
                 }
             }
+        } else {
             player.y = groundY - player.height;
-            player.vy = 0;
-            player.isGrounded = true;
-            player.fastFalling = false;
-
-            if (player.jumpBufferMs > 0 && !player.isDucking) {
-                executeJump();
+            if (player.isDucking && Math.random() < 0.28 * dt) {
+                spawnDust(player.x + player.width * 0.2, groundY, 1, '#94a3b8');
             }
         }
 
-        if (player.isGrounded) {
-            if (player.isDucking) {
-                if (Math.random() < 0.35 * dt) {
-                    spawnDust(player.x + player.width * 0.25, groundY, 1, '#94a3b8');
-                }
-            } else {
-                player.animTimer += dt;
-                if (player.animTimer >= 7) {
-                    player.animFrame = player.animFrame === 0 ? 1 : 0;
-                    player.animTimer = 0;
-                    if (player.animFrame === 0) {
-                        spawnDust(player.x + player.width * 0.3, groundY, 2, '#cbd5e1');
-                    }
-                }
-            }
+        // Плавное возвращение формы (squash & stretch) и анимация бега
+        player.squashX += (1 - player.squashX) * Math.min(1, 0.2 * dt);
+        player.squashY += (1 - player.squashY) * Math.min(1, 0.2 * dt);
+        player.animTimer += dt * (speed / Math.max(1, baseSpeed));
+        if (player.animTimer >= 7) {
+            player.animTimer = 0;
+            player.animFrame = player.animFrame === 0 ? 1 : 0;
         }
 
+        // Спавн препятствий
         nextObstacleTimer -= dt;
         if (nextObstacleTimer <= 0) {
             spawnObstacle();
-            const minGap = Math.max(60, 102 - (speed / scale) * 2.1);
-            // В портретном режиме увеличиваем минимальный интервал между препятствиями на 20%
-            nextObstacleTimer = (isPortrait ? minGap * 1.2 : minGap) + Math.random() * 52;
+            const minGap = isPortrait ? 66 : 55;
+            const randGap = isPortrait ? 52 : 44;
+            const speedComp = Math.max(0.75, baseSpeed / Math.max(1, speed));
+            nextObstacleTimer = (minGap + Math.random() * randGap) * speedComp;
         }
 
+        // Спавн кофе-турбо (чаще для драйва)
         nextBonusTimer -= dt;
         if (nextBonusTimer <= 0) {
             spawnBonus();
             nextBonusTimer = 750 + Math.random() * 350;
         }
+
+        // Спавн запасной каски (раз в 35–45 сек)
+        nextHelmetTimer -= dt;
+        if (nextHelmetTimer <= 0) {
+            if (!player.hasHelmet) spawnHelmetBonus();
+            nextHelmetTimer = 2100 + Math.random() * 600;
+        }
+
+        // Спавн сканера ТСД (раз в 35 сек)
+        nextScannerTimer -= dt;
+        if (nextScannerTimer <= 0) {
+            spawnScannerBonus();
+            nextScannerTimer = 2100;
+        }
     } else if (gameState === 'HIT_ANIM') {
         player.hitTimer -= dt;
-        player.x = Math.max(10, player.x - 2.6 * dt);
-        player.vy += 0.58 * scale * dt;
+        player.x -= 2.2 * dt;
+        player.vy += player.gravity * 0.85 * dt;
         player.y = Math.min(groundY - player.height, player.y + player.vy * dt);
         if (player.hitTimer <= 0) {
             gameState = 'GAMEOVER';
-            player.y = groundY - player.height + 4;
             gameOverScreen.style.display = 'flex';
         }
     }
 
-    player.squashX += (1 - player.squashX) * Math.min(1, 0.22 * dt);
-    player.squashY += (1 - player.squashY) * Math.min(1, 0.22 * dt);
-
-    drawBackground(dt);
-
-    // Бонусный кофе «Магнит»
+    // Обновление и отрисовка бонусов (кофе, каска, сканер ТСД)
     for (let i = bonuses.length - 1; i >= 0; i--) {
         const b = bonuses[i];
         if (gameState === 'PLAYING') {
-            b.x -= (player.turboTimer > 0 ? speed * 1.35 : speed) * dt;
-            b.bob += 0.1 * dt;
+            b.x -= speed * dt;
+            b.phase += 0.09 * dt;
         }
-        const dy = b.y + Math.sin(b.bob) * 9;
+        const bobY = Math.sin(b.phase) * 6;
+        const drawY = b.y + bobY;
 
-        ctx.save();
-        ctx.fillStyle = 'rgba(245, 158, 11, 0.22)';
-        ctx.beginPath();
-        ctx.arc(b.x + b.width / 2, dy + b.height / 2, b.width * 0.58, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+        if (b.kind === 'helmet') {
+            drawHelmetBonus(b.x, drawY, b.width, b.height);
+        } else if (b.kind === 'scanner') {
+            drawScannerBonus(b.x, drawY, b.width, b.height);
+        } else {
+            drawSticker(sprites.bonus, 'bonus', b.x, drawY, b.width, b.height, 0, true, false, false, false);
+        }
 
-        drawSticker(sprites.bonus, 'bonus', b.x, dy, b.width, b.height, 0, true, false, false, false);
+        // Проверка подбора бонуса
+        if (gameState === 'PLAYING') {
+            const hit = (
+                player.x + player.width * 0.12 < b.x + b.width &&
+                player.x + player.width * 0.88 > b.x &&
+                player.y + player.height * 0.08 < drawY + b.height &&
+                player.y + player.height * 0.94 > drawY
+            );
+            if (hit) {
+                if (b.kind === 'helmet') {
+                    player.hasHelmet = true;
+                    playSound('helmet');
+                    vibrate(30);
+                    showQuip("🛡️ Запасная каска по ТБ!");
+                    spawnFloatingText(b.x + b.width / 2, drawY, "🛡️ КАСКА!", '#38bdf8');
+                    spawnDust(b.x + b.width / 2, drawY + b.height / 2, 10, '#38bdf8');
+                } else if (b.kind === 'scanner') {
+                    score += 50;
+                    playSound('scanner');
+                    vibrate(25);
+                    spawnFloatingText(b.x + b.width / 2, drawY, "📱 +50 м ПИП!", '#4ade80');
+                    spawnDust(b.x + b.width / 2, drawY + b.height / 2, 10, '#4ade80');
+                } else {
+                    score += 50;
+                    player.turboTimer = TURBO_MAX;
+                    sessionStats.coffees++;
+                    playSound('bonus');
+                    vibrate(35);
+                    spawnFloatingText(b.x + b.width / 2, drawY, "☕ +50 м ТУРБО!", '#f59e0b');
+                    spawnDust(b.x + b.width / 2, drawY + b.height / 2, 12, '#f59e0b');
 
-        if (
-            gameState === 'PLAYING' &&
-            player.x < b.x + b.width &&
-            player.x + player.width > b.x &&
-            player.y < dy + b.height &&
-            player.y + player.height > dy
-        ) {
-            score += 50;
-            player.turboTimer = TURBO_MAX;
-            turboBadge.style.display = 'block';
-            turboBadge.classList.remove('ending');
-            turboBarFill.style.width = '100%';
-            playSound('bonus');
-            vibrate([35, 30, 50]);
-            spawnDust(b.x + b.width / 2, dy + b.height / 2, 14, '#f59e0b');
-            addFloatingText(player.x + player.width * 0.5, player.y - 10, '+50 м ⚡ ТУРБО!', '#ea580c');
-
-            sessionStats.coffees++;
-            if (sessionStats.coffees === 1) {
-                showQuip("Кофе из автомата — топливо логистики!");
-            } else if (sessionStats.coffees === 2) {
-                showQuip("Второй стакан пошёл! Пульс как у сканера в пик!");
-            } else if (sessionStats.coffees >= 3) {
-                showQuip("Три кофе за смену — сейчас обгоним фуру на трассе!");
-                unlockAchievement('coffee_lover');
+                    if (sessionStats.coffees === 1) {
+                        showQuip("Кофе из автомата — топливо логистики!");
+                    } else if (sessionStats.coffees === 2) {
+                        showQuip("Второй стакан пошёл! Пульс как у сканера в пик!");
+                    } else {
+                        showQuip("Три кофе за смену — сейчас обгоним фуру на трассе!");
+                        unlockAchievement('coffee_lover');
+                    }
+                }
+                bonuses.splice(i, 1);
+                continue;
             }
-
-            bonuses.splice(i, 1);
-            continue;
         }
-        if (b.x + b.width < -100) bonuses.splice(i, 1);
+
+        if (b.x + b.width < -60) bonuses.splice(i, 1);
     }
 
-    // Препятствия (рохля, паллет, тюк, тележка и компактная летящая коробка)
+    // Обновление и отрисовка препятствий
     for (let i = obstacles.length - 1; i >= 0; i--) {
         const obs = obstacles[i];
         if (gameState === 'PLAYING') {
-            obs.x -= (player.turboTimer > 0 ? speed * 1.35 : speed) * dt;
-            if (obs.type === 'barrier') obs.bob += 0.14 * dt;
+            obs.x -= speed * (obs.fast ? 1.3 : 1) * dt;
+            obs.bobPhase += 0.1 * dt;
         }
 
+        // Мигающий знак ⚠️ у правого края экрана для ускоренных летящих коробок
+        if (obs.fast && obs.x > width - 10) {
+            drawFastWarning(obs.y, obs.height);
+        }
+
+        // Тень на полу под препятствием
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.18)';
+        ctx.beginPath();
+        ctx.ellipse(
+            obs.x + obs.width / 2,
+            groundY + 2,
+            obs.width * (obs.type === 'barrier' ? 0.36 : 0.44),
+            obs.type === 'barrier' ? 4 : 6,
+            0, 0, Math.PI * 2
+        );
+        ctx.fill();
+
         if (obs.type === 'barrier') {
-            const boxBob = Math.sin(obs.bob) * (3 * scale);
-            ctx.fillStyle = `rgba(15, 23, 42, ${0.14 + nightFactor * 0.14})`;
-            ctx.beginPath();
-            ctx.ellipse(obs.x + obs.width / 2, groundY, obs.width * 0.36, 4.5, 0, 0, Math.PI * 2);
-            ctx.fill();
-
-            drawFlyingBox(obs.x, obs.y, obs.width, obs.height, boxBob, player.turboTimer > 0);
+            const bob = Math.sin(obs.bobPhase) * 3.5;
+            drawFlyingBox(obs.x, obs.y, obs.width, obs.height, bob, player.turboTimer > 0);
         } else {
-            ctx.fillStyle = `rgba(15, 23, 42, ${0.22 + nightFactor * 0.16})`;
-            ctx.beginPath();
-            ctx.ellipse(obs.x + obs.width / 2, groundY, obs.width * 0.44, 6, 0, 0, Math.PI * 2);
-            ctx.fill();
-
             drawSticker(sprites[obs.type], obs.type, obs.x, obs.y, obs.width, obs.height, 0, true, false, false, false);
         }
 
-        // Фиксация успешного прохождения тележки или чистого подката под летящей коробкой
-        if (gameState === 'PLAYING' && !obs.passed && obs.x + obs.width < player.x) {
-            obs.passed = true;
-            if (obs.type === 'cage') {
-                sessionStats.cagesCleared++;
-                if (sessionStats.cagesCleared >= 10) {
-                    unlockAchievement('no_panic');
-                }
-            } else if (obs.type === 'barrier' && player.isDucking) {
-                showQuip(DUCK_QUIPS[Math.floor(Math.random() * DUCK_QUIPS.length)]);
-            }
-        }
-
+        // Проверка прохождения и столкновений
         if (gameState === 'PLAYING') {
-            const px = obs.type === 'barrier' ? obs.width * 0.12 : obs.width * 0.2;
-            const py = obs.type === 'barrier' ? obs.height * 0.12 : obs.height * 0.16;
-            const ppx = player.width * 0.2;
-            const ppy = player.isDucking ? player.height * 0.12 : player.height * 0.14;
+            if (!obs.passed && obs.x + obs.width < player.x) {
+                obs.passed = true;
+                if (obs.type === 'cage') {
+                    sessionStats.cagesCleared++;
+                    if (sessionStats.cagesCleared >= 10) unlockAchievement('no_panic');
+                } else if (obs.type === 'barrier' && player.isDucking) {
+                    showQuip(DUCK_QUIPS[Math.floor(Math.random() * DUCK_QUIPS.length)]);
+                }
+            }
 
-            if (
-                player.x + ppx < obs.x + obs.width - px &&
-                player.x + player.width - ppx > obs.x + px &&
-                player.y + ppy < obs.y + obs.height - (obs.type === 'barrier' ? py : 0) &&
-                player.y + player.height - ppy > obs.y + py
-            ) {
+            // Прощающий хитбокс столкновений
+            const px1 = player.x + player.width * 0.20;
+            const px2 = player.x + player.width * 0.80;
+            const py1 = player.y + player.height * 0.12;
+            const py2 = player.y + player.height * 0.94;
+
+            const ox1 = obs.x + obs.width * 0.12;
+            const ox2 = obs.x + obs.width * 0.88;
+            const oy1 = obs.y + obs.height * 0.10;
+            const oy2 = obs.y + obs.height * 0.92;
+
+            if (px1 < ox2 && px2 > ox1 && py1 < oy2 && py2 > oy1) {
                 if (player.turboTimer > 0) {
-                    flyingDebris.push({
-                        type: obs.type,
-                        x: obs.x,
-                        y: obs.y,
-                        w: obs.width,
-                        h: obs.height,
-                        vx: 13,
-                        vy: -15,
-                        rot: 0
-                    });
-                    score += 25;
-                    screenShake = 8;
-                    playSound('smash');
-                    vibrate(45);
-                    spawnDust(obs.x + obs.width / 2, obs.y + obs.height / 2, 12, '#f59e0b');
-                    addFloatingText(obs.x + obs.width / 2, obs.y, '+25 м 💥', '#E30613');
-
+                    launchDebris(obs);
+                    obstacles.splice(i, 1);
                     sessionStats.smashed++;
-                    if (sessionStats.smashed >= 5) {
-                        unlockAchievement('bulldozer');
-                    }
+                    score += 25;
+                    screenShake = 6;
+                    playSound('smash');
+                    vibrate(40);
+                    spawnDust(obs.x + obs.width / 2, obs.y + obs.height / 2, 12, '#f59e0b');
+                    spawnFloatingText(obs.x + obs.width / 2, obs.y, "💥 +25 м", '#fbbf24');
+                    if (sessionStats.smashed >= 5) unlockAchievement('bulldozer');
                     if (Math.random() < 0.5) {
                         showQuip(TURBO_QUIPS[Math.floor(Math.random() * TURBO_QUIPS.length)]);
                     }
-
+                    continue;
+                } else if (player.invulnTimer > 0) {
+                    // Мигающая неуязвимость после срабатывания каски
+                } else if (player.hasHelmet) {
+                    player.hasHelmet = false;
+                    player.invulnTimer = 90; // ~1.5 сек при 60 fps
+                    launchDebris(obs);
                     obstacles.splice(i, 1);
+                    screenShake = 8;
+                    playSound('shield_break');
+                    vibrate([40, 30, 60]);
+                    spawnDust(player.x + player.width * 0.6, player.y + player.height * 0.4, 14, '#38bdf8');
+                    spawnFloatingText(player.x + player.width / 2, player.y, "🛡️ СПАСЛА!", '#38bdf8');
+                    showQuip("🛡️ Каска спасла! Бежим дальше!");
                     continue;
                 } else {
                     triggerCrash(obs.type);
+                    break;
                 }
             }
         }
 
-        if (obs.x + obs.width < -150) obstacles.splice(i, 1);
+        if (obs.x + obs.width < -120) obstacles.splice(i, 1);
     }
 
-    // Разлетающиеся в Турбо препятствия
+    // Разлетающиеся препятствия (сбитые в Турбо или каской)
     for (let i = flyingDebris.length - 1; i >= 0; i--) {
         const d = flyingDebris[i];
         d.x += d.vx * dt;
         d.y += d.vy * dt;
-        d.vy += 0.75 * dt;
-        d.rot += 0.16 * dt;
+        d.vy += 0.65 * dt;
+        d.rot += d.vrot * dt;
 
         ctx.save();
-        ctx.translate(d.x + d.w / 2, d.y + d.h / 2);
+        ctx.translate(d.x + d.width / 2, d.y + d.height / 2);
         ctx.rotate(d.rot);
         if (d.type === 'barrier') {
-            drawFlyingBox(-d.w / 2, -d.h / 2, d.w, d.h, 0, true);
+            drawFlyingBox(-d.width / 2, -d.height / 2, d.width, d.height, 0, true);
         } else {
-            drawSticker(sprites[d.type], d.type, -d.w / 2, -d.h / 2, d.w, d.h, 0, true, false, false, false);
+            drawSticker(sprites[d.type], d.type, -d.width / 2, -d.height / 2, d.width, d.height, 0, true, false, false, false);
         }
         ctx.restore();
 
-        if (d.y > height + 150) flyingDebris.splice(i, 1);
+        if (d.x > width + 220 || d.y > height + 220) flyingDebris.splice(i, 1);
     }
 
-    // Частицы пыли и искр
+    // Отрисовка рыси (с тенью, крупным подкатом и щитом-каской)
+    const jumpRatio = Math.max(0.35, 1 - (groundY - (player.y + player.height)) / (220 * scale));
+    const shadowW = (player.isDucking ? player.standWidth * 0.68 : player.width * 0.46) * jumpRatio;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.24)';
+    ctx.beginPath();
+    ctx.ellipse(player.x + player.width * 0.5, groundY + 3, shadowW, 7 * jumpRatio, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Выбор актуального спрайта рыси
+    const isHit = gameState === 'HIT_ANIM' || gameState === 'GAMEOVER';
+    let lynxSprite = sprites.lynx1;
+    if (isHit) {
+        lynxSprite = sprites.lynx_hit;
+    } else if (gameState === 'START') {
+        lynxSprite = sprites.lynx_sit.ready ? sprites.lynx_sit : sprites.lynx1;
+    } else if (player.isDucking) {
+        lynxSprite = sprites.lynx_duck;
+    } else if (!player.isGrounded) {
+        lynxSprite = sprites.lynx_jump;
+    } else {
+        lynxSprite = player.animFrame === 0 ? sprites.lynx1 : sprites.lynx2;
+    }
+
+    // Размеры отрисовки: в подкате уменьшается вдвое только хитбокс, а спрайт рисуется крупно (68% роста рыси)
+    const drawH = player.isDucking && !isHit ? Math.round(player.standHeight * 0.68) : player.height;
+    const drawW = player.isDucking && !isHit ? Math.round(player.standWidth * 1.35) : player.width;
+    const drawX = player.x + (player.width - drawW) / 2;
+    const drawY = (player.y + player.height) - drawH;
+
+    ctx.save();
+    // Мигание при неуязвимости после срабатывания каски
+    if (player.invulnTimer > 0 && Math.floor(player.invulnTimer / 5) % 2 === 0) {
+        ctx.globalAlpha = 0.45;
+    }
+
+    // Применяем squash & stretch относительно ступней рыси
+    const pivotX = player.x + player.width / 2;
+    const pivotY = player.y + player.height;
+    ctx.translate(pivotX, pivotY);
+    ctx.scale(player.squashX, player.squashY);
+    ctx.translate(-pivotX, -pivotY);
+
+    if (player.turboTimer > 0) {
+        ctx.shadowColor = '#f59e0b';
+        ctx.shadowBlur = 18;
+    }
+
+    drawSticker(
+        lynxSprite,
+        'lynx',
+        drawX,
+        drawY,
+        drawW,
+        drawH,
+        player.animFrame,
+        player.isGrounded,
+        isHit,
+        player.isDucking,
+        player.isDucking
+    );
+    ctx.restore();
+
+    // Голубой защитный контур-щит с эмблемой «М» вокруг рыси, если активна запасная каска
+    if (player.hasHelmet && !isHit) {
+        const scx = player.x + player.width / 2;
+        const scy = drawY + drawH * 0.52;
+        const srx = Math.max(player.width, drawW) * 0.58;
+        const sry = drawH * 0.58;
+        const pulse = 0.72 + 0.28 * Math.sin(warehouseClock * 6);
+
+        ctx.save();
+        ctx.strokeStyle = `rgba(56, 189, 248, ${0.85 * pulse})`;
+        ctx.fillStyle = `rgba(56, 189, 248, ${0.12 * pulse})`;
+        ctx.shadowColor = '#38bdf8';
+        ctx.shadowBlur = 14;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(scx, scy, srx, sry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Мини-эмблема «М» на передней кромке щита
+        const bx = scx + srx * 0.76;
+        const by = scy - sry * 0.52;
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#0284c7';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(bx, by, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#E30613';
+        ctx.font = '900 11px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('М', bx, by + 0.5);
+        ctx.restore();
+    }
+
+    // Обновление и отрисовка частиц пыли/искр
     for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         p.vy += 0.14 * dt;
-        p.alpha -= 0.03 * dt;
-        if (p.alpha <= 0) {
+        p.life -= dt;
+        if (p.life <= 0) {
             particles.splice(i, 1);
             continue;
         }
         ctx.save();
-        ctx.globalAlpha = p.alpha;
+        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
         ctx.fillStyle = p.color;
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
@@ -3058,97 +3543,20 @@ function updateAndDraw(ts) {
         ctx.restore();
     }
 
-    // Отрисовка рыси
-    const isVisualDucking = player.isDucking && gameState !== 'HIT_ANIM' && gameState !== 'GAMEOVER';
-    const renderW = isVisualDucking ? Math.round(player.standWidth * 1.35) : player.width;
-    const renderH = isVisualDucking ? Math.round(player.standHeight * 0.68) : player.height;
-    const renderX = player.x + (player.width - renderW) / 2;
-    const renderY = isVisualDucking ? (groundY - renderH) : player.y;
-
-    ctx.fillStyle = `rgba(15, 23, 42, ${0.24 + nightFactor * 0.16})`;
-    const sh = Math.max(0.4, 1 - (groundY - player.height - player.y) / 280);
-    const shadowHalfW = isVisualDucking ? (renderW * 0.44) : (player.width * 0.36) * sh;
-    ctx.beginPath();
-    ctx.ellipse(player.x + player.width / 2, groundY, shadowHalfW, 6 * sh, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    let sprObj = sprites.lynx1;
-    let isHit = false;
-    if (gameState === 'HIT_ANIM') {
-        sprObj = sprites.lynx_hit;
-        isHit = true;
-    } else if (gameState === 'GAMEOVER') {
-        sprObj = sprites.lynx_sit;
-        isHit = true;
-    } else if (player.isDucking) {
-        sprObj = sprites.lynx_duck;
-    } else if (!player.isGrounded) {
-        sprObj = sprites.lynx_jump;
-    } else {
-        sprObj = player.animFrame === 0 ? sprites.lynx1 : sprites.lynx2;
-    }
-
-    if (gameState === 'PLAYING' && player.turboTimer > 0) {
-        ctx.save();
-        ctx.globalAlpha = 0.25;
-        drawSticker(sprObj, 'lynx', renderX - 18, renderY, renderW, renderH, player.animFrame, player.isGrounded, isHit, isVisualDucking, isVisualDucking);
-        ctx.globalAlpha = 0.12;
-        drawSticker(sprObj, 'lynx', renderX - 34, renderY, renderW, renderH, player.animFrame, player.isGrounded, isHit, isVisualDucking, isVisualDucking);
-        ctx.restore();
-    }
-
-    ctx.save();
-    const pivotX = renderX + renderW / 2;
-    const pivotY = renderY + renderH;
-    ctx.translate(pivotX, pivotY);
-    const runTilt = gameState === 'PLAYING' && !player.isDucking
-        ? (player.isGrounded ? 0.04 : Math.max(-0.14, Math.min(0.14, player.vy * 0.008)))
-        : 0;
-    ctx.rotate(runTilt);
-    ctx.scale(player.squashX, player.squashY);
-
-    if (player.turboTimer > 0) {
-        ctx.shadowColor = '#ffb700';
-        ctx.shadowBlur = 26;
-    }
-    drawSticker(sprObj, 'lynx', -renderW / 2, -renderH, renderW, renderH, player.animFrame, player.isGrounded, isHit, isVisualDucking, isVisualDucking);
-    ctx.restore();
-
-    // Линии скорости и золотистая виньетка в режиме Турбо
-    if (gameState === 'PLAYING' && player.turboTimer > 0) {
-        ctx.save();
-        ctx.strokeStyle = 'rgba(251, 191, 36, 0.35)';
-        ctx.lineWidth = 2;
-        for (let i = 0; i < 6; i++) {
-            const ly = ((warehouseClock * 120 + i * 97) % Math.max(80, groundY - 30)) + 20;
-            const lx = width - ((warehouseClock * 950 + i * 230) % (width + 200));
-            ctx.beginPath();
-            ctx.moveTo(lx, ly);
-            ctx.lineTo(lx + 90, ly);
-            ctx.stroke();
-        }
-        const vig = ctx.createRadialGradient(width / 2, height / 2, width * 0.3, width / 2, height / 2, width * 0.72);
-        vig.addColorStop(0, 'rgba(245, 158, 11, 0)');
-        vig.addColorStop(1, 'rgba(245, 158, 11, 0.16)');
-        ctx.fillStyle = vig;
-        ctx.fillRect(0, 0, width, height);
-        ctx.restore();
-    }
-
-    // Всплывающие очки (+50 м, +25 м)
+    // Всплывающие надписи (+50 м, ПИП!, СПАСЛА!)
     for (let i = floatingTexts.length - 1; i >= 0; i--) {
         const ft = floatingTexts[i];
-        ft.y += ft.vy * dt;
-        ft.alpha -= 0.022 * dt;
-        if (ft.alpha <= 0) {
+        ft.y -= 1.35 * dt;
+        ft.life -= dt;
+        if (ft.life <= 0) {
             floatingTexts.splice(i, 1);
             continue;
         }
         ctx.save();
-        ctx.globalAlpha = ft.alpha;
-        ctx.font = `900 ${Math.round(16 * scale)}px Inter, sans-serif`;
+        ctx.globalAlpha = Math.min(1, (ft.life / ft.maxLife) * 1.4);
+        ctx.font = `900 ${Math.round(16 * Math.max(0.9, scale))}px Inter, sans-serif`;
         ctx.textAlign = 'center';
-        ctx.strokeStyle = '#ffffff';
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
         ctx.lineWidth = 4;
         ctx.strokeText(ft.text, ft.x, ft.y);
         ctx.fillStyle = ft.color;
@@ -3157,19 +3565,30 @@ function updateAndDraw(ts) {
     }
 
     ctx.restore();
-    requestAnimationFrame(updateAndDraw);
 }
 
-// Безопасный запуск главного цикла
-function bootGameLoop() {
+function gameLoop(ts) {
+    if (!lastTime) lastTime = ts;
+    const rawDtSec = Math.min(0.05, Math.max(0.001, (ts - lastTime) / 1000));
+    lastTime = ts;
+    const dt = rawDtSec * 60;
+
+    if (gameState !== 'PAUSED') {
+        updateAndDraw(dt, rawDtSec);
+    }
+    requestAnimationFrame(gameLoop);
+}
+
+function bootGame() {
+    resize();
     lastTime = performance.now();
-    requestAnimationFrame(updateAndDraw);
+    requestAnimationFrame(gameLoop);
 }
 
-if (document.readyState === 'loading') {
-    window.addEventListener('DOMContentLoaded', bootGameLoop);
+if (document.readyState === 'complete') {
+    bootGame();
 } else {
-    bootGameLoop();
+    window.addEventListener('load', bootGame);
 }
 </script>
 </body>
