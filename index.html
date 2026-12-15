@@ -204,7 +204,7 @@
         /* Компактный верхний тост для живых реплик во время забега */
         .quip-toast {
             position: absolute;
-            top: 138px;
+            top: 198px;
             left: 50%;
             transform: translateX(-50%) translateY(-8px) scale(0.96);
             background: rgba(15, 23, 42, 0.88);
@@ -226,6 +226,64 @@
         .quip-toast.show {
             opacity: 1;
             transform: translateX(-50%) translateY(0) scale(1);
+        }
+
+        /* Крупные сенсорные кнопки в нижней бетонной зоне (портрет и тач-экраны) */
+        .mobile-controls {
+            position: absolute;
+            left: 16px;
+            right: 16px;
+            bottom: max(16px, env(safe-area-inset-bottom));
+            display: none;
+            justify-content: space-between;
+            align-items: center;
+            gap: 14px;
+            z-index: 15;
+            pointer-events: none;
+        }
+        .mobile-controls.visible {
+            display: flex;
+        }
+        .mobile-btn {
+            flex: 1;
+            max-width: 185px;
+            height: 76px;
+            border-radius: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 3px;
+            font-family: inherit;
+            cursor: pointer;
+            pointer-events: auto;
+            touch-action: none;
+            -webkit-tap-highlight-color: transparent;
+            transition: transform 0.08s ease, filter 0.1s ease;
+            box-shadow: 0 8px 22px rgba(15, 23, 42, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+        }
+        .mobile-btn-duck {
+            background: linear-gradient(180deg, rgba(51, 65, 85, 0.94) 0%, rgba(30, 41, 59, 0.96) 100%);
+            border: 2px solid rgba(148, 163, 184, 0.45);
+            color: #f8fafc;
+        }
+        .mobile-btn-jump {
+            background: linear-gradient(180deg, rgba(227, 6, 19, 0.95) 0%, rgba(185, 28, 28, 0.98) 100%);
+            border: 2px solid rgba(255, 255, 255, 0.35);
+            color: #ffffff;
+        }
+        .mobile-btn.active {
+            transform: scale(0.94);
+            filter: brightness(1.12);
+        }
+        .mobile-btn-icon {
+            font-size: 22px;
+            line-height: 1;
+        }
+        .mobile-btn-label {
+            font-size: 13px;
+            font-weight: 900;
+            letter-spacing: 0.6px;
         }
 
         /* Оверлеи (Старт / Пауза / Конец игры) */
@@ -618,6 +676,18 @@
     <div id="rankBanner" class="rank-banner">🏆 Новый статус: Стажёр</div>
     <div id="quipToast" class="quip-toast"></div>
 
+    <!-- Крупные сенсорные кнопки управления для портретного режима и смартфонов -->
+    <div id="mobileControls" class="mobile-controls">
+        <button id="mobileDuckBtn" class="mobile-btn mobile-btn-duck" type="button">
+            <span class="mobile-btn-icon">⬇️</span>
+            <span class="mobile-btn-label">ПОДКАТ</span>
+        </button>
+        <button id="mobileJumpBtn" class="mobile-btn mobile-btn-jump" type="button">
+            <span class="mobile-btn-icon">⬆️</span>
+            <span class="mobile-btn-label">ПРЫЖОК</span>
+        </button>
+    </div>
+
     <!-- Стартовый экран -->
     <div id="startScreen" class="overlay">
         <div class="card">
@@ -712,6 +782,9 @@ const turboBadge = document.getElementById('turboBadge');
 const turboBarFill = document.getElementById('turboBarFill');
 const rankBanner = document.getElementById('rankBanner');
 const quipToast = document.getElementById('quipToast');
+const mobileControls = document.getElementById('mobileControls');
+const mobileDuckBtn = document.getElementById('mobileDuckBtn');
+const mobileJumpBtn = document.getElementById('mobileJumpBtn');
 const soundToggle = document.getElementById('soundToggle');
 const pauseBtn = document.getElementById('pauseBtn');
 const toast = document.getElementById('toast');
@@ -1431,64 +1504,72 @@ let nextBonusTimer = 550;
 let isJumpPressed = false;
 let isDuckPressed = false;
 let isTouchDuckHeld = false;
+const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 
-for (let i = 0; i < 26; i++) {
-    dustMotes.push({
-        x: Math.random() * 1400,
-        y: Math.random() * 520,
-        r: 1 + Math.random() * 2.2,
-        speed: 0.25 + Math.random() * 0.55,
-        alpha: 0.15 + Math.random() * 0.35,
-        phase: Math.random() * Math.PI * 2
-    });
-}
-
-function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
-    width = window.innerWidth;
-    height = window.innerHeight;
-    isPortrait = height > width;
-
-    canvas.width = Math.round(width * dpr);
-    canvas.height = Math.round(height * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-
-    const rawScale = Math.min(1.65, Math.max(1.05, Math.min(width, height) / 540));
-    // В портретном режиме отдаляем камеру (~18%), чтобы игрок видел дальше вперёд
-    scale = isPortrait ? rawScale * 0.82 : rawScale;
-
-    // На вертикальном смартфоне поднимаем пол на ~26% от низа экрана, чтобы рысь была ближе к центру
-    groundY = isPortrait
-        ? Math.round(height * 0.74)
-        : Math.round(height - Math.max(85, height * 0.16));
-
-    player.standWidth = Math.round(92 * scale);
-    player.standHeight = Math.round(108 * scale);
-    player.duckWidth = Math.round(player.standWidth * 1.24);
-    player.duckHeight = Math.round(player.standHeight * 0.5);
-
-    player.width = player.isDucking ? player.duckWidth : player.standWidth;
-    player.height = player.isDucking ? player.duckHeight : player.standHeight;
-    player.gravity = 0.72 * scale;
-    player.jumpForce = -13.6 * scale;
-    // Прижимаем рысь к левому краю (22 px) в портрете для максимального обзора впереди
-    player.baseX = isPortrait ? 22 : Math.min(160, Math.max(40, width * 0.13));
-
-    baseSpeed = getBalancedBaseSpeed();
-    if (gameState === 'PLAYING') speed = baseSpeed;
-
-    if (gameState !== 'HIT_ANIM') player.x = player.baseX;
-    if (gameState === 'START' || player.isGrounded) {
-        player.y = groundY - player.height;
+function updateMobileControlsVisibility() {
+    const shouldShow = (isPortrait || isTouchDevice) && gameState === 'PLAYING';
+    mobileControls.classList.toggle('visible', shouldShow);
+    if (!shouldShow) {
+        mobileDuckBtn.classList.remove('active');
+        mobileJumpBtn.classList.remove('active');
     }
 }
 
 function getBalancedBaseSpeed() {
-    const standardSpeed = Math.min(10.6, Math.max(7.0, 6.1 * scale));
-    // В портретном режиме снижаем скорость на ~28% для комфортного времени реакции
-    return isPortrait ? standardSpeed * 0.72 : standardSpeed;
+    const desktopSpeed = Math.min(10.8, Math.max(7.0, 6.2 * scale));
+    return isPortrait ? desktopSpeed * 0.72 : desktopSpeed;
+}
+
+function initDustMotes() {
+    dustMotes = [];
+    for (let i = 0; i < 22; i++) {
+        dustMotes.push({
+            x: Math.random() * width,
+            y: 40 + Math.random() * Math.max(60, groundY - 60),
+            r: 1.2 + Math.random() * 2.2,
+            speed: 0.4 + Math.random() * 0.9,
+            alpha: 0.2 + Math.random() * 0.35,
+            phase: Math.random() * Math.PI * 2
+        });
+    }
+}
+
+function resize() {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    isPortrait = width < height;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // В портретном режиме поднимаем пол выше (~26% от низа) и слегка отдаляем камеру
+    groundY = isPortrait ? Math.round(height * 0.74) : Math.round(height * 0.84);
+    const rawScale = Math.min(1.28, Math.max(0.75, Math.min(width, height) / 560));
+    scale = isPortrait ? rawScale * 0.82 : rawScale;
+
+    player.standWidth = Math.round(92 * scale);
+    player.standHeight = Math.round(108 * scale);
+    player.duckWidth = Math.round(110 * scale);
+    player.duckHeight = Math.round(54 * scale);
+
+    player.width = player.isDucking ? player.duckWidth : player.standWidth;
+    player.height = player.isDucking ? player.duckHeight : player.standHeight;
+    player.baseX = isPortrait ? 22 : Math.max(60, Math.round(width * 0.11));
+
+    player.gravity = 0.74 * scale;
+    player.jumpForce = -13.6 * scale;
+
+    baseSpeed = getBalancedBaseSpeed();
+    speed = baseSpeed;
+
+    if (dustMotes.length === 0) initDustMotes();
+    if (gameState !== 'HIT_ANIM') player.x = player.baseX;
+    if (gameState === 'START' || player.isGrounded) {
+        player.y = groundY - player.height;
+    }
+    updateMobileControlsVisibility();
 }
 
 window.addEventListener('resize', resize);
@@ -1570,12 +1651,14 @@ function togglePause() {
         isDuckPressed = false;
         isTouchDuckHeld = false;
         stopMusic();
+        updateMobileControlsVisibility();
     } else if (gameState === 'PAUSED') {
         gameState = 'PLAYING';
         pauseScreen.style.display = 'none';
         pauseBtn.textContent = '⏸';
         if (soundEnabled) ensureAudioCtx();
         lastTime = performance.now();
+        updateMobileControlsVisibility();
     }
 }
 
@@ -1586,21 +1669,25 @@ pauseBtn.addEventListener('click', (e) => {
 document.getElementById('resumeBtn').addEventListener('click', togglePause);
 document.getElementById('pauseRestartBtn').addEventListener('click', startGame);
 
-document.addEventListener('visibilitychange', () => {
-    if (document.hidden && gameState === 'PLAYING') togglePause();
-});
-
 window.addEventListener('keydown', (e) => {
-    if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+    if (['Space', 'ArrowUp', 'ArrowDown', 'KeyW', 'KeyS'].includes(e.code)) {
         e.preventDefault();
-        if (gameState === 'START' || gameState === 'GAMEOVER') startGame();
-        else if (gameState === 'PLAYING' && !e.repeat) startJump();
-    } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
-        e.preventDefault();
-        isDuckPressed = true;
-        if (gameState === 'PLAYING') setDuckState(true);
-    } else if (e.code === 'KeyP' || e.code === 'Escape') {
+    }
+    if (e.code === 'KeyP' || e.code === 'Escape') {
         if (gameState === 'PLAYING' || gameState === 'PAUSED') togglePause();
+        return;
+    }
+    if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+        if (gameState === 'START' || gameState === 'GAMEOVER') {
+            startGame();
+        } else if (gameState === 'PLAYING' && !e.repeat) {
+            startJump();
+        }
+    } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+        if (gameState === 'PLAYING') {
+            isDuckPressed = true;
+            setDuckState(true);
+        }
     }
 });
 
@@ -1609,11 +1696,61 @@ window.addEventListener('keyup', (e) => {
         endJump();
     } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
         isDuckPressed = false;
-        setDuckState(false);
+        if (!isTouchDuckHeld && player.duckHoldTimer <= 0) {
+            setDuckState(false);
+        }
     }
 });
 
-// Сенсорное управление: тап/удержание = прыжок, свайп вниз от 24px = подкат
+// Сенсорное управление: крупные кнопки (основное) + свайпы по канвасу (запасной вариант)
+let jumpBtnPointerId = null;
+let duckBtnPointerId = null;
+
+mobileJumpBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (gameState !== 'PLAYING') return;
+    jumpBtnPointerId = e.pointerId;
+    mobileJumpBtn.classList.add('active');
+    try { mobileJumpBtn.setPointerCapture(e.pointerId); } catch (err) {}
+    startJump();
+});
+
+function releaseMobileJump(e) {
+    if (jumpBtnPointerId === null || (e && e.pointerId !== jumpBtnPointerId)) return;
+    jumpBtnPointerId = null;
+    mobileJumpBtn.classList.remove('active');
+    endJump();
+}
+
+mobileJumpBtn.addEventListener('pointerup', releaseMobileJump);
+mobileJumpBtn.addEventListener('pointercancel', releaseMobileJump);
+
+mobileDuckBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (gameState !== 'PLAYING') return;
+    duckBtnPointerId = e.pointerId;
+    isTouchDuckHeld = true;
+    mobileDuckBtn.classList.add('active');
+    try { mobileDuckBtn.setPointerCapture(e.pointerId); } catch (err) {}
+    setDuckState(true);
+});
+
+function releaseMobileDuck(e) {
+    if (duckBtnPointerId === null || (e && e.pointerId !== duckBtnPointerId)) return;
+    duckBtnPointerId = null;
+    isTouchDuckHeld = false;
+    mobileDuckBtn.classList.remove('active');
+    if (!isDuckPressed) {
+        setDuckState(false);
+    }
+}
+
+mobileDuckBtn.addEventListener('pointerup', releaseMobileDuck);
+mobileDuckBtn.addEventListener('pointercancel', releaseMobileDuck);
+
+let canvasPointerId = null;
 let touchStartY = 0;
 let touchStartX = 0;
 let touchGestureDecided = false;
@@ -1622,10 +1759,10 @@ const SWIPE_DOWN_THRESHOLD = 24;
 canvas.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     if (gameState !== 'PLAYING') return;
+    canvasPointerId = e.pointerId;
     touchStartY = e.clientY;
     touchStartX = e.clientX;
     touchGestureDecided = false;
-    isTouchDuckHeld = false;
 
     if (e.pointerType === 'mouse') {
         touchGestureDecided = true;
@@ -1634,7 +1771,7 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 
 canvas.addEventListener('pointermove', (e) => {
-    if (gameState !== 'PLAYING' || touchGestureDecided) return;
+    if (gameState !== 'PLAYING' || e.pointerId !== canvasPointerId || touchGestureDecided) return;
     const dy = e.clientY - touchStartY;
     const dx = Math.abs(e.clientX - touchStartX);
 
@@ -1649,14 +1786,16 @@ canvas.addEventListener('pointermove', (e) => {
     }
 });
 
-function handlePointerRelease() {
+function handlePointerRelease(e) {
+    if (canvasPointerId === null || (e && e.pointerId !== canvasPointerId)) return;
+    canvasPointerId = null;
     if (gameState === 'PLAYING' && !touchGestureDecided) {
         startJump();
         setTimeout(endJump, 70);
     } else {
         endJump();
     }
-    if (isTouchDuckHeld) {
+    if (isTouchDuckHeld && duckBtnPointerId === null) {
         isTouchDuckHeld = false;
         if (!isDuckPressed && player.duckHoldTimer <= 0) {
             setDuckState(false);
@@ -1779,6 +1918,7 @@ function startGame() {
     nextObstacleTimer = isPortrait ? 66 : 55;
     nextBonusTimer = 680;
     lastTime = performance.now();
+    updateMobileControlsVisibility();
 }
 
 document.getElementById('startBtn').addEventListener('click', startGame);
@@ -1787,6 +1927,10 @@ document.getElementById('restartBtn').addEventListener('click', startGame);
 function triggerCrash(type) {
     gameState = 'HIT_ANIM';
     pauseBtn.style.display = 'none';
+    jumpBtnPointerId = null;
+    duckBtnPointerId = null;
+    canvasPointerId = null;
+    updateMobileControlsVisibility();
     stopMusic();
     player.isDucking = false;
     player.duckHoldTimer = 0;
@@ -2705,7 +2849,7 @@ function updateAndDraw(ts) {
         nextBonusTimer -= dt;
         if (nextBonusTimer <= 0) {
             spawnBonus();
-            nextBonusTimer = 1350 + Math.random() * 450;
+            nextBonusTimer = 750 + Math.random() * 350;
         }
     } else if (gameState === 'HIT_ANIM') {
         player.hitTimer -= dt;
