@@ -1,0 +1,3125 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ФОРСАЖ НА СКЛАДЕ — Магнит Логистика</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            margin: 0;
+            padding: 0;
+        }
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #e2e8f0;
+            font-family: 'Inter', 'Segoe UI', Roboto, Arial, sans-serif;
+            touch-action: none;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            background: #f1f5f9;
+        }
+
+        /* Верхняя панель HUD */
+        .hud {
+            position: absolute;
+            top: 16px;
+            left: 16px;
+            right: 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            pointer-events: none;
+            z-index: 10;
+        }
+        .hud-controls {
+            display: flex;
+            gap: 10px;
+            pointer-events: auto;
+        }
+        .icon-btn {
+            background: rgba(255, 255, 255, 0.94);
+            border: 2px solid #cbd5e1;
+            color: #1e293b;
+            border-radius: 14px;
+            width: 48px;
+            height: 48px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.1);
+            transition: transform 0.12s ease, background 0.15s ease;
+        }
+        .icon-btn:hover {
+            background: #ffffff;
+        }
+        .icon-btn:active {
+            transform: scale(0.92);
+        }
+        .scores {
+            text-align: right;
+            color: #1e293b;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 8px 16px;
+            border-radius: 14px;
+            border-left: 5px solid #E30613;
+            box-shadow: 0 4px 14px rgba(15, 23, 42, 0.1);
+            min-width: 132px;
+        }
+        .score-current {
+            font-size: 24px;
+            font-weight: 900;
+            color: #0f172a;
+            line-height: 1.1;
+            font-variant-numeric: tabular-nums;
+        }
+        .score-best {
+            font-size: 13px;
+            color: #64748b;
+            margin-top: 2px;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* Бейдж Турбо-режима с полоской таймера */
+        .turbo-badge {
+            position: absolute;
+            top: 76px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: linear-gradient(90deg, #f59e0b, #ea580c);
+            color: #ffffff;
+            font-weight: 900;
+            padding: 8px 20px 11px;
+            border-radius: 22px;
+            font-size: 14px;
+            letter-spacing: 0.4px;
+            box-shadow: 0 6px 20px rgba(245, 158, 11, 0.48);
+            display: none;
+            z-index: 10;
+            overflow: hidden;
+            white-space: nowrap;
+            pointer-events: none;
+        }
+        .turbo-badge.ending {
+            animation: turboPulse 0.35s infinite alternate;
+        }
+        @keyframes turboPulse {
+            from { opacity: 1; transform: translateX(-50%) scale(1); }
+            to { opacity: 0.65; transform: translateX(-50%) scale(0.96); }
+        }
+        .turbo-bar {
+            position: absolute;
+            left: 0;
+            bottom: 0;
+            height: 4px;
+            width: 100%;
+            background: rgba(255, 255, 255, 0.3);
+        }
+        .turbo-bar-fill {
+            height: 100%;
+            width: 100%;
+            background: #fef08a;
+            transition: width 0.05s linear;
+        }
+
+        /* Баннер нового ранга во время забега */
+        .rank-banner {
+            position: absolute;
+            top: 124px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-10px);
+            background: rgba(15, 23, 42, 0.92);
+            color: #ffffff;
+            padding: 9px 18px;
+            border-radius: 16px;
+            border: 2px solid #E30613;
+            font-size: 13px;
+            font-weight: 800;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease, transform 0.3s ease;
+            z-index: 12;
+            max-width: calc(100vw - 32px);
+            text-align: center;
+            line-height: 1.3;
+        }
+        .rank-banner.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+        .rank-banner-sub {
+            display: block;
+            font-size: 11px;
+            font-weight: 600;
+            color: #fde68a;
+            margin-top: 2px;
+        }
+
+        /* Компактный верхний тост для живых реплик во время забега */
+        .quip-toast {
+            position: absolute;
+            top: 124px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-8px) scale(0.96);
+            background: rgba(15, 23, 42, 0.86);
+            color: #f8fafc;
+            padding: 7px 15px;
+            border-radius: 14px;
+            border-left: 4px solid #f59e0b;
+            font-size: 13px;
+            font-weight: 700;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.25s ease, transform 0.25s ease;
+            z-index: 11;
+            max-width: calc(100vw - 32px);
+            text-align: center;
+            line-height: 1.3;
+            box-shadow: 0 6px 18px rgba(15, 23, 42, 0.28);
+        }
+        .quip-toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0) scale(1);
+        }
+
+        /* Оверлеи (Старт / Пауза / Конец игры) */
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.68);
+            backdrop-filter: blur(5px);
+            -webkit-backdrop-filter: blur(5px);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            text-align: center;
+            z-index: 20;
+        }
+        .card {
+            background: #ffffff;
+            color: #1e293b;
+            border-radius: 24px;
+            padding: 28px 24px;
+            max-width: 430px;
+            width: 100%;
+            max-height: 92vh;
+            overflow-y: auto;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.32);
+            border-top: 8px solid #E30613;
+            animation: cardPop 0.22s ease-out;
+        }
+        @keyframes cardPop {
+            from { opacity: 0; transform: scale(0.94) translateY(10px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .brand-tag {
+            display: inline-block;
+            background: #E30613;
+            color: #ffffff;
+            font-weight: 800;
+            font-size: 12px;
+            padding: 5px 12px;
+            border-radius: 8px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 10px;
+        }
+        .record-pill {
+            display: none;
+            margin-left: 6px;
+            background: linear-gradient(90deg, #f59e0b, #ea580c);
+            color: #ffffff;
+            font-weight: 800;
+            font-size: 11px;
+            padding: 5px 10px;
+            border-radius: 8px;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            vertical-align: middle;
+        }
+        h1 {
+            font-size: 28px;
+            font-weight: 900;
+            color: #0f172a;
+            margin-bottom: 8px;
+            letter-spacing: -0.3px;
+        }
+        .subtitle {
+            font-size: 15px;
+            color: #475569;
+            margin-bottom: 18px;
+        }
+        .controls-hint {
+            background: #f1f5f9;
+            border-radius: 14px;
+            padding: 13px 14px;
+            font-size: 13px;
+            color: #334155;
+            margin-bottom: 20px;
+            line-height: 1.65;
+            text-align: left;
+        }
+        .btn {
+            display: block;
+            width: 100%;
+            padding: 15px 20px;
+            border: none;
+            border-radius: 14px;
+            font-size: 16px;
+            font-weight: 800;
+            cursor: pointer;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            transition: transform 0.1s ease, filter 0.15s ease;
+        }
+        .btn:hover {
+            filter: brightness(1.05);
+        }
+        .btn:active {
+            transform: scale(0.97);
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, #E30613, #c80510);
+            color: #ffffff;
+            box-shadow: 0 6px 20px rgba(227, 6, 19, 0.34);
+        }
+        .btn-secondary {
+            background: #1e293b;
+            color: #ffffff;
+            margin-top: 10px;
+            box-shadow: 0 4px 14px rgba(30, 41, 59, 0.2);
+        }
+        .reason-box {
+            background: #fef2f2;
+            border-left: 4px solid #E30613;
+            padding: 12px 14px;
+            border-radius: 10px;
+            font-size: 14px;
+            font-weight: 600;
+            color: #b91c1c;
+            margin: 14px 0;
+            text-align: left;
+            line-height: 1.45;
+        }
+        .stats-grid {
+            display: flex;
+            justify-content: space-around;
+            background: #f1f5f9;
+            padding: 14px 12px;
+            border-radius: 14px;
+            margin-bottom: 14px;
+        }
+        .stat-item span {
+            display: block;
+            font-size: 12px;
+            color: #64748b;
+            margin-bottom: 2px;
+        }
+        .stat-item strong {
+            font-size: 22px;
+            color: #0f172a;
+            font-weight: 900;
+        }
+        .rank-badge {
+            font-size: 14px;
+            font-weight: 700;
+            margin-bottom: 14px;
+            color: #334155;
+        }
+        .rank-badge span {
+            color: #E30613;
+        }
+
+        /* Блок достижений на экране Game Over */
+        .achievements-box {
+            background: #f8fafc;
+            border: 1.5px solid #e2e8f0;
+            border-radius: 14px;
+            padding: 12px;
+            margin-bottom: 16px;
+            text-align: left;
+        }
+        .achievements-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+            font-weight: 800;
+            color: #475569;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 8px;
+        }
+        .achievements-header span {
+            color: #E30613;
+        }
+        .achievements-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        .ach-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            background: #ffffff;
+            border: 1.5px solid #fcd34d;
+            color: #0f172a;
+            padding: 5px 9px;
+            border-radius: 10px;
+            font-size: 12px;
+            font-weight: 700;
+            box-shadow: 0 2px 6px rgba(245, 158, 11, 0.12);
+        }
+        .ach-chip.is-new {
+            background: #fffbeb;
+            border-color: #f59e0b;
+            box-shadow: 0 2px 10px rgba(245, 158, 11, 0.28);
+        }
+        .ach-new-tag {
+            background: #E30613;
+            color: #ffffff;
+            font-size: 9px;
+            font-weight: 900;
+            padding: 1px 5px;
+            border-radius: 4px;
+            text-transform: uppercase;
+        }
+        .ach-empty {
+            font-size: 12px;
+            color: #64748b;
+            line-height: 1.4;
+        }
+
+        /* Всплывающее уведомление о новой ачивке во время забега */
+        .ach-popup {
+            position: absolute;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%) translateY(90px);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: linear-gradient(135deg, #0f172a, #1e293b);
+            color: #ffffff;
+            padding: 12px 18px;
+            border-radius: 18px;
+            border: 2px solid #f59e0b;
+            box-shadow: 0 12px 32px rgba(15, 23, 42, 0.45), 0 0 18px rgba(245, 158, 11, 0.35);
+            opacity: 0;
+            pointer-events: none;
+            transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease;
+            z-index: 30;
+            max-width: calc(100vw - 32px);
+            text-align: left;
+        }
+        .ach-popup.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+        .ach-popup-icon {
+            width: 42px;
+            height: 42px;
+            border-radius: 12px;
+            background: linear-gradient(135deg, #f59e0b, #ea580c);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+            flex-shrink: 0;
+            box-shadow: 0 4px 12px rgba(245, 158, 11, 0.4);
+        }
+        .ach-popup-body {
+            min-width: 0;
+        }
+        .ach-popup-label {
+            font-size: 10px;
+            font-weight: 800;
+            color: #fbbf24;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+        }
+        .ach-popup-title {
+            font-size: 15px;
+            font-weight: 900;
+            color: #ffffff;
+            line-height: 1.2;
+            margin-top: 1px;
+        }
+        .ach-popup-desc {
+            font-size: 12px;
+            color: #cbd5e1;
+            margin-top: 2px;
+        }
+
+        /* Всплывающее уведомление (Toast) */
+        .toast {
+            position: fixed;
+            bottom: 28px;
+            left: 50%;
+            transform: translateX(-50%) translateY(10px);
+            background: #0f172a;
+            color: #ffffff;
+            padding: 11px 22px;
+            border-radius: 22px;
+            font-size: 14px;
+            font-weight: 700;
+            opacity: 0;
+            transition: opacity 0.25s ease, transform 0.25s ease;
+            z-index: 50;
+            pointer-events: none;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+        }
+        .toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        @media (max-width: 480px) {
+            .hud { top: 12px; left: 12px; right: 12px; }
+            .icon-btn { width: 44px; height: 44px; font-size: 18px; }
+            .score-current { font-size: 20px; }
+            .card { padding: 22px 18px; border-radius: 20px; }
+            h1 { font-size: 24px; }
+            .turbo-badge { top: 70px; font-size: 13px; padding: 7px 16px 10px; }
+            .rank-banner, .quip-toast { top: 116px; font-size: 12px; }
+        }
+    </style>
+</head>
+<body>
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Верхний HUD -->
+    <div class="hud">
+        <div class="hud-controls">
+            <button id="soundToggle" class="icon-btn" title="Звук" aria-label="Переключить звук">🔊</button>
+            <button id="pauseBtn" class="icon-btn" title="Пауза (P)" aria-label="Пауза" style="display: none;">⏸</button>
+        </div>
+        <div class="scores">
+            <div class="score-current"><span id="scoreDisplay">0</span> м</div>
+            <div class="score-best">Рекорд: <span id="bestDisplay">0</span> м</div>
+        </div>
+    </div>
+
+    <!-- Индикатор Турбо-смены -->
+    <div id="turboBadge" class="turbo-badge">
+        ⚡ ТУРБО-СМЕНА (2X ОЧКИ) ⚡
+        <div class="turbo-bar"><div id="turboBarFill" class="turbo-bar-fill"></div></div>
+    </div>
+
+    <!-- Компактный тост для живых реплик во время забега -->
+    <div id="quipToast" class="quip-toast" aria-live="polite"></div>
+
+    <!-- Уведомление о новом статусе -->
+    <div id="rankBanner" class="rank-banner">🏆 Новый статус: Стажёр</div>
+
+    <!-- Всплывающая ачивка во время забега -->
+    <div id="achPopup" class="ach-popup" aria-live="polite">
+        <div id="achPopupIcon" class="ach-popup-icon">🏆</div>
+        <div class="ach-popup-body">
+            <div class="ach-popup-label">Достижение открыто!</div>
+            <div id="achPopupTitle" class="ach-popup-title">Кофеман</div>
+            <div id="achPopupDesc" class="ach-popup-desc">Выпить 3 кофе за один забег</div>
+        </div>
+    </div>
+
+    <!-- Стартовый экран -->
+    <div id="startScreen" class="overlay">
+        <div class="card">
+            <div class="brand-tag">Магнит Логистика</div>
+            <h1>ФОРСАЖ НА СКЛАДЕ</h1>
+            <p class="subtitle">Смена на максималках! Успей до отгрузки.</p>
+            <div class="controls-hint">
+                👆 <b>Короткий тап / Пробел</b> — обычный прыжок<br>
+                ✊ <b>Удержание</b> — высокий прыжок через тележку<br>
+                ⬇️ <b>Свайп вниз / ↓ / S</b> — подкат под балкой (в прыжке — быстрый спуск в подкат)<br>
+                ☕ <b>Кофе «Магнит»</b> — +50 м и «Турбо-смена» (сноси препятствия!)
+            </div>
+            <button id="startBtn" class="btn btn-primary">Выйти на смену</button>
+        </div>
+    </div>
+
+    <!-- Экран паузы -->
+    <div id="pauseScreen" class="overlay" style="display: none;">
+        <div class="card">
+            <div class="brand-tag">Перекур на РЦ</div>
+            <h1>ПАУЗА</h1>
+            <p class="subtitle">Отгрузка подождёт пару секунд.</p>
+            <button id="resumeBtn" class="btn btn-primary">Продолжить смену</button>
+            <button id="restartFromPauseBtn" class="btn btn-secondary">Начать заново</button>
+        </div>
+    </div>
+
+    <!-- Экран окончания игры -->
+    <div id="gameOverScreen" class="overlay" style="display: none;">
+        <div class="card">
+            <div>
+                <span class="brand-tag">Смена окончена</span>
+                <span id="newRecordBadge" class="record-pill">🏆 Новый рекорд!</span>
+            </div>
+            <h1>ПОТРАЧЕНО!</h1>
+            <div id="crashReason" class="reason-box">Споткнулся об рохлю!</div>
+            <div class="stats-grid">
+                <div class="stat-item"><span>Пробежал</span><strong id="finalScore">0 м</strong></div>
+                <div class="stat-item"><span>Лучший рекорд</span><strong id="finalBest">0 м</strong></div>
+            </div>
+            <div class="rank-badge">Статус: <span id="playerRank">Стажёр первого дня</span></div>
+            <div class="achievements-box">
+                <div class="achievements-header">
+                    Открытые достижения <span id="achCounter">0 / 6</span>
+                </div>
+                <div id="achList" class="achievements-list"></div>
+            </div>
+            <button id="restartBtn" class="btn btn-primary">Ещё раз</button>
+            <button id="shareBtn" class="btn btn-secondary">Поделиться в чат</button>
+        </div>
+    </div>
+</div>
+
+<div id="toast" class="toast">Результат скопирован!</div>
+
+<script>
+(() => {
+    'use strict';
+
+    // =========================================================================
+    // 1. ЭЛЕМЕНТЫ ИНТЕРФЕЙСА И ХРАНИЛИЩЕ
+    // =========================================================================
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const startScreen = document.getElementById('startScreen');
+    const pauseScreen = document.getElementById('pauseScreen');
+    const gameOverScreen = document.getElementById('gameOverScreen');
+    const scoreDisplay = document.getElementById('scoreDisplay');
+    const bestDisplay = document.getElementById('bestDisplay');
+    const turboBadge = document.getElementById('turboBadge');
+    const turboBarFill = document.getElementById('turboBarFill');
+    const rankBanner = document.getElementById('rankBanner');
+    const quipToast = document.getElementById('quipToast');
+    const newRecordBadge = document.getElementById('newRecordBadge');
+    const soundToggle = document.getElementById('soundToggle');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const toast = document.getElementById('toast');
+    const achPopup = document.getElementById('achPopup');
+    const achPopupIcon = document.getElementById('achPopupIcon');
+    const achPopupTitle = document.getElementById('achPopupTitle');
+    const achPopupDesc = document.getElementById('achPopupDesc');
+    const achListEl = document.getElementById('achList');
+    const achCounterEl = document.getElementById('achCounter');
+
+    function getSavedBest() {
+        try {
+            return parseInt(localStorage.getItem('magnit_runner_best'), 10) || 0;
+        } catch (e) {
+            return 0;
+        }
+    }
+    function saveBest(val) {
+        try {
+            localStorage.setItem('magnit_runner_best', String(val));
+        } catch (e) {
+            // Игнорируем в приватном режиме / iframe
+        }
+    }
+
+    // Список достижений и сохранение прогресса
+    const ACHIEVEMENTS = [
+        { id: 'coffee_lover', icon: '☕', title: 'Кофеман', desc: 'Выпить 3 кофе за один забег' },
+        { id: 'bulldozer',    icon: '💥', title: 'Бульдозер', desc: 'Снести 5 препятствий в турбо-режиме' },
+        { id: 'no_panic',     icon: '🛒', title: 'Без паники', desc: 'Перепрыгнуть 10 тележек за забег' },
+        { id: 'first_km',     icon: '⚡', title: 'Бодрый старт', desc: 'Пробежать 1000 м за один забег' },
+        { id: 'marathon',     icon: '🏃', title: 'Марафонец', desc: 'Пробежать 3000 м за один забег' },
+        { id: 'legend',       icon: '🐾', title: 'Сверхзвуковая смена', desc: 'Пробежать 5000 м за один забег' }
+    ];
+
+    function getSavedAchievements() {
+        try {
+            const raw = localStorage.getItem('magnit_runner_achievements');
+            const parsed = raw ? JSON.parse(raw) : [];
+            return new Set(Array.isArray(parsed) ? parsed : []);
+        } catch (e) {
+            return new Set();
+        }
+    }
+    function saveAchievements(set) {
+        try {
+            localStorage.setItem('magnit_runner_achievements', JSON.stringify(Array.from(set)));
+        } catch (e) {
+            // Игнорируем в приватном режиме / iframe
+        }
+    }
+
+    const unlockedAchievements = getSavedAchievements();
+    const achQueue = [];
+    let achShowing = false;
+    let achHideTimer = null;
+
+    function showNextAchPopup() {
+        if (achShowing || achQueue.length === 0) return;
+        achShowing = true;
+        const ach = achQueue.shift();
+        achPopupIcon.textContent = ach.icon;
+        achPopupTitle.textContent = ach.title;
+        achPopupDesc.textContent = ach.desc;
+        achPopup.classList.add('show');
+
+        clearTimeout(achHideTimer);
+        achHideTimer = setTimeout(() => {
+            achPopup.classList.remove('show');
+            setTimeout(() => {
+                achShowing = false;
+                showNextAchPopup();
+            }, 350);
+        }, 2800);
+    }
+
+    function unlockAchievement(id) {
+        if (unlockedAchievements.has(id)) return;
+        const ach = ACHIEVEMENTS.find(a => a.id === id);
+        if (!ach) return;
+        unlockedAchievements.add(id);
+        saveAchievements(unlockedAchievements);
+        runStats.newUnlocked.push(id);
+        achQueue.push(ach);
+        playSound('ach');
+        showNextAchPopup();
+    }
+
+    function renderGameOverAchievements() {
+        achCounterEl.textContent = unlockedAchievements.size + ' / ' + ACHIEVEMENTS.length;
+        achListEl.innerHTML = '';
+
+        const unlockedList = ACHIEVEMENTS.filter(a => unlockedAchievements.has(a.id));
+        if (unlockedList.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'ach-empty';
+            empty.textContent = 'Пока нет открытых ачивок — выпей 3 кофе, снеси 5 препятствий в турбо или пробеги 1000 м!';
+            achListEl.appendChild(empty);
+            return;
+        }
+
+        unlockedList.forEach(ach => {
+            const chip = document.createElement('div');
+            const isNew = runStats.newUnlocked.includes(ach.id);
+            chip.className = 'ach-chip' + (isNew ? ' is-new' : '');
+            chip.title = ach.desc;
+            chip.innerHTML = `<span>${ach.icon}</span><span>${ach.title}</span>` +
+                (isNew ? '<span class="ach-new-tag">NEW</span>' : '');
+            achListEl.appendChild(chip);
+        });
+    }
+
+    // =========================================================================
+    // 2. ЗАГРУЗКА СПРАЙТОВ + ВЫРЕЗАНИЕ ФОНА + ОБРЕЗКА + СГЛАЖИВАНИЕ
+    // =========================================================================
+    const spriteNames = [
+        'lynx1', 'lynx2', 'lynx_jump', 'lynx_duck', 'lynx_hit', 'lynx_sit',
+        'pallet', 'rokhlya', 'bale', 'cage', 'bonus'
+    ];
+    const sprites = {};
+
+    // Точные пропорции содержимого для 9:16 картинок (резерв при открытии через file://)
+    const fallbackCropRatios = {
+        lynx1:     { l: 0.06, t: 0.16, r: 0.94, b: 0.85 },
+        lynx2:     { l: 0.24, t: 0.16, r: 0.86, b: 0.85 },
+        lynx_jump: { l: 0.06, t: 0.16, r: 0.94, b: 0.87 },
+        lynx_duck: { l: 0.06, t: 0.12, r: 0.96, b: 0.88 },
+        lynx_hit:  { l: 0.04, t: 0.14, r: 0.96, b: 0.86 },
+        lynx_sit:  { l: 0.08, t: 0.14, r: 0.96, b: 0.85 },
+        pallet:    { l: 0.08, t: 0.21, r: 0.92, b: 0.79 },
+        rokhlya:   { l: 0.07, t: 0.29, r: 0.92, b: 0.71 },
+        bale:      { l: 0.09, t: 0.34, r: 0.91, b: 0.66 },
+        cage:      { l: 0.16, t: 0.22, r: 0.84, b: 0.79 },
+        bonus:     { l: 0.12, t: 0.26, r: 0.89, b: 0.76 }
+    };
+
+    /**
+     * Пошаговое уменьшение крупных картинок до рабочего размера,
+     * чтобы убрать пиксельные «квадратики» и «лесенки» по контурам.
+     */
+    function createMipmapCanvas(source, maxDim = 420) {
+        let cur = source;
+        let cw = cur.width;
+        let ch = cur.height;
+
+        while (Math.max(cw, ch) > maxDim * 1.5) {
+            const nw = Math.max(1, Math.round(cw * 0.5));
+            const nh = Math.max(1, Math.round(ch * 0.5));
+            const step = document.createElement('canvas');
+            step.width = nw;
+            step.height = nh;
+            const sctx = step.getContext('2d');
+            sctx.imageSmoothingEnabled = true;
+            sctx.imageSmoothingQuality = 'high';
+            sctx.drawImage(cur, 0, 0, cw, ch, 0, 0, nw, nh);
+            cur = step;
+            cw = nw;
+            ch = nh;
+        }
+        return cur;
+    }
+
+    function cropByRatio(img, ratio) {
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        const sx = Math.round(w * ratio.l);
+        const sy = Math.round(h * ratio.t);
+        const sw = Math.max(1, Math.round(w * (ratio.r - ratio.l)));
+        const sh = Math.max(1, Math.round(h * (ratio.b - ratio.t)));
+        const cropped = document.createElement('canvas');
+        cropped.width = sw;
+        cropped.height = sh;
+        const cctx = cropped.getContext('2d');
+        cctx.imageSmoothingEnabled = true;
+        cctx.imageSmoothingQuality = 'high';
+        cctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+        return createMipmapCanvas(cropped);
+    }
+
+    function processSpriteImage(img, name) {
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        if (!w || !h) return img;
+
+        const off = document.createElement('canvas');
+        off.width = w;
+        off.height = h;
+        const octx = off.getContext('2d', { willReadFrequently: true });
+        octx.imageSmoothingEnabled = true;
+        octx.imageSmoothingQuality = 'high';
+        octx.drawImage(img, 0, 0);
+
+        let imgData;
+        try {
+            imgData = octx.getImageData(0, 0, w, h);
+        } catch (e) {
+            if (h / w > 1.45 && fallbackCropRatios[name]) {
+                return cropByRatio(img, fallbackCropRatios[name]);
+            }
+            return img;
+        }
+
+        const data = imgData.data;
+        const corners = [
+            0,
+            (w - 1) * 4,
+            ((h - 1) * w) * 4,
+            ((h - 1) * w + (w - 1)) * 4
+        ];
+        const isBlackBg = corners.every(idx =>
+            data[idx + 3] > 200 && data[idx] < 32 && data[idx + 1] < 32 && data[idx + 2] < 32
+        );
+        const isWhiteBg = !isBlackBg && corners.every(idx =>
+            data[idx + 3] > 200 && data[idx] > 240 && data[idx + 1] > 240 && data[idx + 2] > 240
+        );
+
+        if (isBlackBg || isWhiteBg) {
+            const visited = new Uint8Array(w * h);
+            const queue = new Int32Array(w * h);
+            let head = 0;
+            let tail = 0;
+
+            const isBgPixel = (pos) => {
+                const i = pos * 4;
+                const r = data[i], g = data[i + 1], b = data[i + 2];
+                if (isBlackBg) {
+                    const maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
+                    return maxC < 38;
+                } else {
+                    const minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
+                    return minC > 232;
+                }
+            };
+
+            const enqueue = (x, y) => {
+                if (x < 0 || x >= w || y < 0 || y >= h) return;
+                const pos = y * w + x;
+                if (visited[pos]) return;
+                if (isBgPixel(pos)) {
+                    visited[pos] = 1;
+                    queue[tail++] = pos;
+                }
+            };
+
+            for (let x = 0; x < w; x++) {
+                enqueue(x, 0);
+                enqueue(x, h - 1);
+            }
+            for (let y = 1; y < h - 1; y++) {
+                enqueue(0, y);
+                enqueue(w - 1, y);
+            }
+
+            while (head < tail) {
+                const pos = queue[head++];
+                data[pos * 4 + 3] = 0;
+                const x = pos % w;
+                const y = (pos - x) / w;
+                if (x > 0) enqueue(x - 1, y);
+                if (x < w - 1) enqueue(x + 1, y);
+                if (y > 0) enqueue(x, y - 1);
+                if (y < h - 1) enqueue(x, y + 1);
+            }
+
+            const alphaCopy = new Uint8Array(w * h);
+            for (let p = 0; p < w * h; p++) alphaCopy[p] = data[p * 4 + 3];
+
+            for (let y = 1; y < h - 1; y++) {
+                for (let x = 1; x < w - 1; x++) {
+                    const pos = y * w + x;
+                    if (visited[pos]) continue;
+                    const nearBg = visited[pos - 1] || visited[pos + 1] || visited[pos - w] || visited[pos + w];
+                    if (nearBg) {
+                        const i = pos * 4;
+                        if (isBlackBg) {
+                            const maxC = Math.max(data[i], data[i + 1], data[i + 2]);
+                            if (maxC < 78) {
+                                data[i + 3] = Math.round((maxC / 78) * 195);
+                                continue;
+                            }
+                        } else {
+                            const minC = Math.min(data[i], data[i + 1], data[i + 2]);
+                            if (minC > 205) {
+                                data[i + 3] = Math.round(((255 - minC) / 50) * 195);
+                                continue;
+                            }
+                        }
+                        const avgA = (
+                            alphaCopy[pos - w - 1] + alphaCopy[pos - w] + alphaCopy[pos - w + 1] +
+                            alphaCopy[pos - 1] + alphaCopy[pos] * 2 + alphaCopy[pos + 1] +
+                            alphaCopy[pos + w - 1] + alphaCopy[pos + w] + alphaCopy[pos + w + 1]
+                        ) / 10;
+                        data[i + 3] = Math.round(avgA);
+                    }
+                }
+            }
+
+            octx.putImageData(imgData, 0, 0);
+        }
+
+        let minX = w, minY = h, maxX = -1, maxY = -1;
+        for (let y = 0; y < h; y++) {
+            const row = y * w;
+            for (let x = 0; x < w; x++) {
+                if (data[(row + x) * 4 + 3] > 45) {
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                }
+            }
+        }
+
+        if (maxX <= minX || maxY <= minY) return createMipmapCanvas(off);
+
+        const pad = 2;
+        minX = Math.max(0, minX - pad);
+        minY = Math.max(0, minY - pad);
+        maxX = Math.min(w - 1, maxX + pad);
+        maxY = Math.min(h - 1, maxY + pad);
+
+        const cropW = maxX - minX + 1;
+        const cropH = maxY - minY + 1;
+        const cropped = document.createElement('canvas');
+        cropped.width = cropW;
+        cropped.height = cropH;
+        const cctx = cropped.getContext('2d');
+        cctx.imageSmoothingEnabled = true;
+        cctx.imageSmoothingQuality = 'high';
+        cctx.drawImage(off, minX, minY, cropW, cropH, 0, 0, cropW, cropH);
+        return createMipmapCanvas(cropped);
+    }
+
+    function loadSpriteWithFallback(name, baseNames) {
+        const exts = ['.png', '.jpg', '.jpeg', '.webp'];
+        const sources = [];
+        baseNames.forEach(base => {
+            exts.forEach(ext => sources.push(base + ext));
+        });
+
+        let idx = 0;
+        const img = new Image();
+        img.onload = () => {
+            sprites[name] = processSpriteImage(img, name);
+        };
+        img.onerror = () => {
+            idx++;
+            if (idx < sources.length) {
+                img.src = sources[idx];
+            } else {
+                sprites[name] = null;
+            }
+        };
+        img.src = sources[0];
+        sprites[name] = null;
+    }
+
+    spriteNames.forEach(name => {
+        if (name === 'bale') loadSpriteWithFallback('bale', ['bale', 'bal', 'bale_2', 'bale_3']);
+        else if (name === 'bonus') loadSpriteWithFallback('bonus', ['bonus', 'coffee', 'cup', 'bonus_2', 'bonus_3']);
+        else loadSpriteWithFallback(name, [name, name + '_2', name + '_3']);
+    });
+
+    // =========================================================================
+    // 3. ФРАЗЫ СТОЛКНОВЕНИЙ, ЖИВЫЕ РЕПЛИКИ, ВИБРО И WEB AUDIO (SFX + 8-BIT BGM)
+    // =========================================================================
+    const crashPhrases = {
+        rokhlya: [
+            'Споткнулся об рохлю за 5 минут до конца смены. Классика!',
+            'Кто бросил рохлю вилами вверх прямо посреди прохода?!',
+            'Рохля не прощает невнимательности — оформляем простой!',
+            'Рохля в проходе — лучший тест на внимательность. Тест не сдан!',
+            'Кто-то забыл убрать рохлю, а объяснительную писать тебе.',
+            'На такой скорости даже гидравлика рохли удивилась!'
+        ],
+        pallet: [
+            'Ну вот, теперь придётся перебирать и перематывать этот паллет заново.',
+            'Паллет стоял ровно, а ты решил проверить его на прочность.',
+            'Стрейч-плёнка выдержала удар, а твой забег — нет.',
+            'Паллет собран на совесть: монолит! Жаль, ты это проверил лбом.',
+            'Минус рекорд, зато паллет даже не шелохнулся — уважение комплектовщику!'
+        ],
+        cage: [
+            'Тележка оказалась крепче каски — план отгрузки под угрозой!',
+            'Не вписался в проход: гружёная тележка победила со счётом 1:0.',
+            'Для высокой тележки нужно зажимать прыжок подольше!',
+            'Гружёный ролл-кейдж уступать дорогу не планировал. Отгрузка важнее!',
+            'Высота взята... почти. Тележка оказалась чуть выше твоих амбиций.',
+            'Шёл на рекорд, но встретил плотный трафик перед воротами дока.'
+        ],
+        bale: [
+            'Тюк прессованного картона неподвижен как скала — надо было прыгать выше!',
+            'Зона вторсырья передаёт привет: мимо такого тюка так просто не пробежишь.',
+            'Пресс-подборщик сработал на совесть — тюк не сдвинулся ни на миллиметр.',
+            'Сектор вторсырья делает вещи на века: об такой тюк и танк запнётся!',
+            'Пресс сжал этот картон плотнее камня — перепрыгивать надо было с запасом.',
+            'Тюк макулатуры передаёт пламенный привет и отправляет тебя на перекур.'
+        ],
+        barrier: [
+            'Каска, конечно, крепкая, но под красно-белой балкой лучше было проскользнуть в подкате!',
+            'Опущенные ворота и сигнальная лента на уровне лба — отличный повод вспомнить про клавишу вниз!',
+            'Невнимательный водитель погрузчика снова огородил проход на уровне груди — а ты даже не пригнулся!',
+            'Каска, конечно, спасла, но специалист по охране труда уже идёт к тебе с журналом!',
+            'Сигнальную ленту вешали не для того, чтобы её финишной ленточкой срывать!',
+            'Надо было делать подкат, а ты решил проверить ограничитель высоты на прочность.',
+            'Голову пригибать забываем? Габарит не прошёл!'
+        ]
+    };
+
+    const TURBO_QUIPS = [
+        'Расступись, срочная отгрузка!',
+        'Дорогу амбассадору РЦ!',
+        'Иду по приборам!'
+    ];
+
+    const DUCK_QUIPS = [
+        'Подкат по ТБ — каска даже не чиркнула!',
+        'Проскочил чище, чем паллет в фуру!'
+    ];
+
+    const RANK_SUBTITLES = {
+        'Боец с рохлей': 'Теперь ты знаешь, где прячут живые рохли!',
+        'Гроза пиковых нагрузок': 'Новогодний пик тебе не страшен!',
+        'Легенда РЦ': 'Камеры наблюдения за тобой не успевают!',
+        'Сверхзвуковая Рысь Логистики': 'Ворота дока открываются заранее!'
+    };
+
+    function vibrate(pattern) {
+        try {
+            if (navigator && typeof navigator.vibrate === 'function') {
+                navigator.vibrate(pattern);
+            }
+        } catch (e) {
+            // Игнорируем на устройствах без виброотклика
+        }
+    }
+
+    let soundEnabled = true;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    let audioCtx = null;
+    let musicMasterGain = null;
+    let musicFilter = null;
+    let noiseBuffer = null;
+    let musicStepIdx = 0;
+    let musicStepTimer = 0;
+
+    // Ритмичный ретро-аркадный грув (мягкий электронный бас + перкуссия, не заглушает SFX)
+    const BASE_BPM = 108;
+    const TURBO_PITCH_MULT = Math.pow(2, 2 / 12); // +2 полутона для драйва в Турбо
+    let currentBpm = BASE_BPM;
+    let currentPitchMult = 1;
+
+    // Упругий электронный бас в A minor (Hz, 0 = пауза)
+    const GROOVE_BASS = [
+        55.00, 0, 55.00, 65.41,  0, 55.00, 73.42, 0,
+        43.65, 0, 43.65, 55.00,  0, 49.00, 55.00, 0,
+        49.00, 0, 49.00, 55.00,  0, 49.00, 65.41, 0,
+        41.20, 0, 41.20, 49.00,  0, 55.00, 49.00, 0
+    ];
+    // Паттерн перкуссии: бочка (kick), мягкий снейр (snare) и хэт (hat)
+    const GROOVE_KICK = [
+        1, 0, 0, 0,  0, 0, 1, 0,  1, 0, 0, 0,  0, 0, 1, 0,
+        1, 0, 0, 0,  0, 0, 1, 0,  1, 0, 0, 1,  0, 0, 0, 0
+    ];
+    const GROOVE_SNARE = [
+        0, 0, 0, 0,  1, 0, 0, 0,  0, 0, 0, 0,  1, 0, 0, 0,
+        0, 0, 0, 0,  1, 0, 0, 0,  0, 0, 0, 0,  1, 0, 0, 1
+    ];
+    const GROOVE_HAT = [
+        1, 0, 1, 0,  1, 0, 1, 1,  1, 0, 1, 0,  1, 0, 1, 0,
+        1, 0, 1, 0,  1, 0, 1, 1,  1, 0, 1, 0,  1, 1, 1, 0
+    ];
+
+    function ensureAudioCtx() {
+        if (!AudioCtx) return null;
+        try {
+            if (!audioCtx) {
+                audioCtx = new AudioCtx();
+                // Мастер-канал музыки + мягкий lowpass-фильтр (720 Гц в обычном режиме, 1250 Гц в Турбо)
+                musicFilter = audioCtx.createBiquadFilter();
+                musicFilter.type = 'lowpass';
+                musicFilter.frequency.setValueAtTime(720, audioCtx.currentTime);
+                musicFilter.Q.setValueAtTime(1.1, audioCtx.currentTime);
+
+                musicMasterGain = audioCtx.createGain();
+                musicMasterGain.gain.setValueAtTime(1, audioCtx.currentTime);
+
+                musicFilter.connect(musicMasterGain);
+                musicMasterGain.connect(audioCtx.destination);
+
+                // Короткий буфер шума для мягкого хэта и электронного снейра
+                const len = Math.floor(audioCtx.sampleRate * 0.12);
+                noiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+                const ch = noiseBuffer.getChannelData(0);
+                for (let i = 0; i < len; i++) {
+                    ch[i] = Math.random() * 2 - 1;
+                }
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            return audioCtx;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function stopMusic() {
+        if (!audioCtx || !musicMasterGain) return;
+        try {
+            const now = audioCtx.currentTime;
+            musicMasterGain.gain.cancelScheduledValues(now);
+            musicMasterGain.gain.setValueAtTime(0, now);
+        } catch (e) {
+            // Игнорируем ошибки остановки аудио
+        }
+    }
+
+    // Плотная мягкая бочка (sine с плавным спадом высоты)
+    function playGrooveKick(now) {
+        if (!audioCtx || !musicFilter) return;
+        try {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(124, now);
+            osc.frequency.exponentialRampToValueAtTime(42, now + 0.12);
+
+            gain.gain.setValueAtTime(0.0001, now);
+            gain.gain.linearRampToValueAtTime(0.04, now + 0.006);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.17);
+
+            osc.connect(gain);
+            gain.connect(musicFilter);
+            osc.start(now);
+            osc.stop(now + 0.19);
+        } catch (e) {
+            // Безопасно пропускаем ошибки Web Audio
+        }
+    }
+
+    // Мягкий ретро-снейр (отфильтрованный шум на невысокой громкости)
+    function playGrooveSnare(now) {
+        if (!audioCtx || !musicMasterGain || !noiseBuffer) return;
+        try {
+            const src = audioCtx.createBufferSource();
+            src.buffer = noiseBuffer;
+
+            const bp = audioCtx.createBiquadFilter();
+            bp.type = 'bandpass';
+            bp.frequency.setValueAtTime(1500, now);
+            bp.Q.setValueAtTime(0.9, now);
+
+            const gain = audioCtx.createGain();
+            gain.gain.setValueAtTime(0.0001, now);
+            gain.gain.linearRampToValueAtTime(0.018, now + 0.005);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.095);
+
+            src.connect(bp);
+            bp.connect(gain);
+            gain.connect(musicMasterGain);
+            src.start(now);
+            src.stop(now + 0.11);
+        } catch (e) {
+            // Безопасно пропускаем ошибки Web Audio
+        }
+    }
+
+    // Тихий шуршащий хэт из отфильтрованного шума
+    function playGrooveHat(now) {
+        if (!audioCtx || !musicMasterGain || !noiseBuffer) return;
+        try {
+            const src = audioCtx.createBufferSource();
+            src.buffer = noiseBuffer;
+
+            const bp = audioCtx.createBiquadFilter();
+            bp.type = 'bandpass';
+            bp.frequency.setValueAtTime(player.turboTimer > 0 ? 5400 : 4000, now);
+            bp.Q.setValueAtTime(1.5, now);
+
+            const gain = audioCtx.createGain();
+            gain.gain.setValueAtTime(0.0001, now);
+            gain.gain.linearRampToValueAtTime(0.009, now + 0.004);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.036);
+
+            src.connect(bp);
+            bp.connect(gain);
+            gain.connect(musicMasterGain);
+            src.start(now);
+            src.stop(now + 0.045);
+        } catch (e) {
+            // Безопасно пропускаем ошибки Web Audio
+        }
+    }
+
+    // Упругий электронный бас (triangle + sub sine через lowpass-фильтр)
+    function playGrooveBass(now, freq, duration) {
+        if (!audioCtx || !musicFilter || !freq) return;
+        try {
+            const oscTri = audioCtx.createOscillator();
+            const oscSub = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+
+            oscTri.type = 'triangle';
+            oscTri.frequency.setValueAtTime(freq * 2, now);
+            oscSub.type = 'sine';
+            oscSub.frequency.setValueAtTime(freq, now);
+
+            gain.gain.setValueAtTime(0.0001, now);
+            gain.gain.linearRampToValueAtTime(0.03, now + 0.012);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+            oscTri.connect(gain);
+            oscSub.connect(gain);
+            gain.connect(musicFilter);
+
+            oscTri.start(now);
+            oscSub.start(now);
+            oscTri.stop(now + duration + 0.02);
+            oscSub.stop(now + duration + 0.02);
+        } catch (e) {
+            // Безопасно пропускаем ошибки Web Audio
+        }
+    }
+
+    function updateBackgroundMusic(dtSec) {
+        if (gameState !== 'PLAYING' || !soundEnabled) {
+            stopMusic();
+            return;
+        }
+        const ctxAudio = ensureAudioCtx();
+        if (!ctxAudio || ctxAudio.state !== 'running' || !musicMasterGain || !musicFilter) return;
+
+        const now = ctxAudio.currentTime;
+        if (musicMasterGain.gain.value < 0.99) {
+            musicMasterGain.gain.setValueAtTime(1, now);
+        }
+
+        // В Турбо плавно ускоряем темп в 1.3 раза, поднимаем тональность на +2 полутона и открываем фильтр
+        const isTurbo = player.turboTimer > 0;
+        const targetBpm = isTurbo ? BASE_BPM * 1.3 : BASE_BPM;
+        const targetPitch = isTurbo ? TURBO_PITCH_MULT : 1;
+        currentBpm += (targetBpm - currentBpm) * Math.min(1, dtSec * 3.5);
+        currentPitchMult += (targetPitch - currentPitchMult) * Math.min(1, dtSec * 4.0);
+
+        const targetCutoff = isTurbo ? 1250 : 720;
+        musicFilter.frequency.setTargetAtTime(targetCutoff, now, 0.25);
+
+        musicStepTimer -= dtSec;
+        if (musicStepTimer <= 0) {
+            const stepDur = 60 / currentBpm / 4; // шестнадцатые ноты
+            if (GROOVE_KICK[musicStepIdx]) playGrooveKick(now);
+            if (GROOVE_SNARE[musicStepIdx]) playGrooveSnare(now);
+            if (GROOVE_HAT[musicStepIdx]) playGrooveHat(now);
+            const bassFreq = GROOVE_BASS[musicStepIdx];
+            if (bassFreq) playGrooveBass(now, bassFreq * currentPitchMult, stepDur * 1.55);
+
+            musicStepIdx = (musicStepIdx + 1) % GROOVE_BASS.length;
+            musicStepTimer = stepDur;
+        }
+    }
+
+    function playSound(type) {
+        if (!soundEnabled || !AudioCtx) return;
+        try {
+            const ctxAudio = ensureAudioCtx();
+            if (!ctxAudio) return;
+            const osc = ctxAudio.createOscillator();
+            const gain = ctxAudio.createGain();
+            osc.connect(gain);
+            gain.connect(ctxAudio.destination);
+            const now = ctxAudio.currentTime;
+
+            if (type === 'jump') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(240, now);
+                osc.frequency.exponentialRampToValueAtTime(540, now + 0.13);
+                gain.gain.setValueAtTime(0.09, now);
+                gain.gain.exponentialRampToValueAtTime(0.008, now + 0.13);
+                osc.start(now);
+                osc.stop(now + 0.13);
+            } else if (type === 'slide') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(260, now);
+                osc.frequency.exponentialRampToValueAtTime(110, now + 0.12);
+                gain.gain.setValueAtTime(0.07, now);
+                gain.gain.exponentialRampToValueAtTime(0.008, now + 0.12);
+                osc.start(now);
+                osc.stop(now + 0.12);
+            } else if (type === 'bonus') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(523, now);
+                osc.frequency.setValueAtTime(659, now + 0.07);
+                osc.frequency.setValueAtTime(784, now + 0.14);
+                osc.frequency.setValueAtTime(1046, now + 0.21);
+                gain.gain.setValueAtTime(0.11, now);
+                gain.gain.exponentialRampToValueAtTime(0.008, now + 0.32);
+                osc.start(now);
+                osc.stop(now + 0.32);
+            } else if (type === 'smash') {
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(190, now);
+                osc.frequency.exponentialRampToValueAtTime(85, now + 0.14);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.exponentialRampToValueAtTime(0.008, now + 0.14);
+                osc.start(now);
+                osc.stop(now + 0.14);
+            } else if (type === 'rank') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(587, now);
+                osc.frequency.setValueAtTime(880, now + 0.1);
+                gain.gain.setValueAtTime(0.09, now);
+                gain.gain.exponentialRampToValueAtTime(0.008, now + 0.25);
+                osc.start(now);
+                osc.stop(now + 0.25);
+            } else if (type === 'ach') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(587, now);
+                osc.frequency.setValueAtTime(740, now + 0.08);
+                osc.frequency.setValueAtTime(880, now + 0.16);
+                osc.frequency.setValueAtTime(1175, now + 0.24);
+                gain.gain.setValueAtTime(0.11, now);
+                gain.gain.exponentialRampToValueAtTime(0.008, now + 0.42);
+                osc.start(now);
+                osc.stop(now + 0.42);
+            } else if (type === 'hit') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(165, now);
+                osc.frequency.exponentialRampToValueAtTime(42, now + 0.28);
+                gain.gain.setValueAtTime(0.14, now);
+                gain.gain.exponentialRampToValueAtTime(0.008, now + 0.28);
+                osc.start(now);
+                osc.stop(now + 0.28);
+            }
+        } catch (e) {
+            // Безопасно пропускаем ошибки Web Audio
+        }
+    }
+
+    soundToggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        soundEnabled = !soundEnabled;
+        soundToggle.textContent = soundEnabled ? '🔊' : '🔇';
+        if (!soundEnabled) stopMusic();
+        else ensureAudioCtx();
+    });
+
+    // =========================================================================
+    // 4. СОСТОЯНИЕ ИГРЫ И ПЕРСОНАЖА
+    // =========================================================================
+    let width = 800;
+    let height = 600;
+    let isPortrait = false;
+    let groundY = 500;
+    let scale = 1.25;
+
+    let gameState = 'START'; // START | PLAYING | PAUSED | HIT_ANIM | GAMEOVER
+    let score = 0;
+    let bestScore = getSavedBest();
+    bestDisplay.textContent = bestScore;
+
+    let speed = 8;
+    let baseSpeed = 8;
+    let lastTime = 0;
+    let bgOffset1 = 0;
+    let bgOffset2 = 0;
+    let floorOffset = 0;
+    let screenShake = 0;
+    let currentRankName = '';
+    let rankBannerTimeout = null;
+    let quipTimeout = null;
+    let toastTimeout = null;
+    let shiftStage = 0; // 0: день (0–1000), 1: ночь (1000–3000), 2: Новогодний пик (3000+)
+    let nightFactor = 0;
+    let nyFactor = 0;
+    const TURBO_MAX = 240; // ~4 секунды при 60 fps
+
+    const player = {
+        x: 80,
+        baseX: 80,
+        y: 0,
+        width: 96,
+        height: 112,
+        standWidth: 96,
+        standHeight: 112,
+        duckWidth: 96,
+        duckHeight: 56,
+        vy: 0,
+        gravity: 0.85,
+        jumpForce: -14.0,
+        isGrounded: true,
+        isDucking: false,
+        jumpHoldTimer: 0,
+        maxJumpHold: 10,
+        jumpBufferMs: 0,
+        coyoteTimer: 0,
+        fastFalling: false,
+        animTimer: 0,
+        animFrame: 0,
+        turboTimer: 0,
+        hitTimer: 0,
+        scaleX: 1,
+        scaleY: 1,
+        tilt: 0
+    };
+
+    let obstacles = [];
+    let bonuses = [];
+    let flyingDebris = [];
+    let particles = [];
+    let floatingTexts = [];
+    let afterimages = [];
+    let speedLines = [];
+    let dustMotes = [];
+    let animClock = 0;
+    let nextObstacleTimer = 0;
+    let nextBonusTimer = 550;
+    let isJumpPressed = false;
+    let isDuckPressed = false;
+    let isTouchDuckHeld = false;
+    let touchDuckTimerMs = 0;
+    let runStats = { coffee: 0, smashed: 0, cagesCleared: 0, newUnlocked: [] };
+
+    function initAmbientDust() {
+        dustMotes = [];
+        for (let i = 0; i < 26; i++) {
+            dustMotes.push({
+                x: Math.random() * width,
+                y: Math.random() * Math.max(120, groundY - 40),
+                r: 1.2 + Math.random() * 2.2,
+                speed: 0.25 + Math.random() * 0.55,
+                phase: Math.random() * Math.PI * 2,
+                alpha: 0.2 + Math.random() * 0.35
+            });
+        }
+    }
+
+    // =========================================================================
+    // 5. АДАПТИВНЫЙ RESIZE (ВКЛЮЧАЯ ПОРТРЕТНЫЙ РЕЖИМ СМАРТФОНОВ)
+    // =========================================================================
+    function resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        width = window.innerWidth;
+        height = window.innerHeight;
+        isPortrait = height > width;
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+
+        scale = isPortrait
+            ? Math.min(1.25, Math.max(0.86, width / 400))
+            : Math.min(1.55, Math.max(0.88, Math.min(width, height) / 540));
+
+        // В портрете поднимаем линию пола на ~26% от низа, чтобы палец не перекрывал обзор
+        groundY = isPortrait
+            ? Math.round(height - Math.max(110, height * 0.26))
+            : Math.round(height - Math.max(82, height * 0.16));
+
+        player.standWidth = Math.round(92 * scale);
+        player.standHeight = Math.round(108 * scale);
+        player.duckWidth = player.standWidth;
+        player.duckHeight = Math.round(player.standHeight * 0.5);
+        player.width = player.isDucking ? player.duckWidth : player.standWidth;
+        player.height = player.isDucking ? player.duckHeight : player.standHeight;
+        player.gravity = 0.85 * scale;
+        player.jumpForce = -14.0 * scale;
+        player.baseX = isPortrait
+            ? Math.min(92, Math.max(28, width * 0.14))
+            : Math.min(165, Math.max(36, width * 0.13));
+
+        if (gameState !== 'HIT_ANIM') player.x = player.baseX;
+        if (gameState === 'START' || player.isGrounded) {
+            player.y = groundY - player.height;
+        }
+        initAmbientDust();
+    }
+
+    window.addEventListener('resize', resize);
+
+    // =========================================================================
+    // 6. УПРАВЛЕНИЕ (КЛАВИАТУРА, МЫШЬ, ТАЧ + ЧУВСТВИТЕЛЬНЫЙ СВАЙП + БУФЕР 100 МС)
+    // =========================================================================
+    function executeJump() {
+        if (player.isDucking) {
+            player.isDucking = false;
+            player.width = player.standWidth;
+            player.height = player.standHeight;
+            player.y = groundY - player.height;
+        }
+        touchDuckTimerMs = 0;
+        player.vy = player.jumpForce;
+        player.isGrounded = false;
+        player.jumpHoldTimer = 0;
+        player.jumpBufferMs = 0;
+        player.coyoteTimer = 0;
+        player.fastFalling = false;
+        player.scaleX = 0.88;
+        player.scaleY = 1.14;
+        playSound('jump');
+        spawnDust(player.x + player.width * 0.45, groundY, 7);
+    }
+
+    function setDuckState(ducking) {
+        if (player.isDucking === ducking) return;
+        player.isDucking = ducking;
+        if (ducking) {
+            player.width = player.duckWidth;
+            player.height = player.duckHeight;
+            player.y = groundY - player.height;
+            player.scaleX = 1.12;
+            player.scaleY = 0.88;
+            playSound('slide');
+            spawnDust(player.x + player.width * 0.25, groundY, 6);
+        } else {
+            player.width = player.standWidth;
+            player.height = player.standHeight;
+            player.y = groundY - player.height;
+            player.scaleX = 0.94;
+            player.scaleY = 1.08;
+        }
+    }
+
+    function startJump() {
+        if (gameState !== 'PLAYING') return;
+        isJumpPressed = true;
+        if (player.isGrounded || player.coyoteTimer > 0) {
+            executeJump();
+        } else {
+            // Буфер прыжка 100 мс: если нажали чуть раньше приземления, рысь прыгнет сразу при касании пола
+            player.jumpBufferMs = 100;
+        }
+    }
+
+    function endJump() {
+        isJumpPressed = false;
+    }
+
+    function triggerFastFall() {
+        if (gameState !== 'PLAYING') return;
+        isJumpPressed = false;
+        player.jumpBufferMs = 0;
+        if (player.isGrounded) {
+            setDuckState(true);
+            return;
+        }
+        if (groundY - (player.y + player.height) < 34 * scale && player.vy < 0) {
+            player.vy = 0;
+            player.isGrounded = true;
+            player.fastFalling = false;
+            setDuckState(true);
+            return;
+        }
+        player.fastFalling = true;
+        if (player.vy < 12.5 * scale) {
+            player.vy = 14.5 * scale;
+        }
+    }
+
+    function togglePause() {
+        if (gameState === 'PLAYING') {
+            gameState = 'PAUSED';
+            pauseScreen.style.display = 'flex';
+            pauseBtn.textContent = '▶';
+            isJumpPressed = false;
+            isDuckPressed = false;
+            isTouchDuckHeld = false;
+            stopMusic();
+        } else if (gameState === 'PAUSED') {
+            gameState = 'PLAYING';
+            pauseScreen.style.display = 'none';
+            pauseBtn.textContent = '⏸';
+            if (soundEnabled) ensureAudioCtx();
+            lastTime = performance.now();
+        }
+    }
+
+    window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+            e.preventDefault();
+            if (gameState === 'START' || gameState === 'GAMEOVER') startGame();
+            else if (gameState === 'PAUSED') togglePause();
+            else if (!e.repeat) startJump();
+        } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+            e.preventDefault();
+            isDuckPressed = true;
+            if (!e.repeat) triggerFastFall();
+        } else if (e.code === 'KeyP' || e.code === 'Escape') {
+            if (gameState === 'PLAYING' || gameState === 'PAUSED') {
+                e.preventDefault();
+                togglePause();
+            }
+        }
+    });
+
+    window.addEventListener('keyup', (e) => {
+        if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+            endJump();
+        } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+            isDuckPressed = false;
+        }
+    });
+
+    let pointerStartY = null;
+    canvas.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (soundEnabled) ensureAudioCtx();
+        pointerStartY = e.clientY;
+        startJump();
+    });
+    canvas.addEventListener('pointermove', (e) => {
+        if (pointerStartY === null) return;
+        const dy = e.clientY - pointerStartY;
+        // Чувствительный порог свайпа вниз (24 px), минимум 0.55 сек при отпускании
+        if (dy > 24) {
+            isTouchDuckHeld = true;
+            touchDuckTimerMs = 550;
+            triggerFastFall();
+            pointerStartY = null;
+        } else if (dy < -28 && player.isDucking) {
+            isTouchDuckHeld = false;
+            touchDuckTimerMs = 0;
+            startJump();
+            pointerStartY = null;
+        }
+    });
+    window.addEventListener('pointerup', () => {
+        pointerStartY = null;
+        isTouchDuckHeld = false;
+        endJump();
+    });
+    window.addEventListener('pointercancel', () => {
+        pointerStartY = null;
+        isTouchDuckHeld = false;
+        endJump();
+    });
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden && gameState === 'PLAYING') {
+            togglePause();
+        }
+    });
+
+    // =========================================================================
+    // 7. ЖИЗНЕННЫЙ ЦИКЛ ИГРЫ, РАНГИ, РЕПЛИКИ И ПОДЕЛИТЬСЯ
+    // =========================================================================
+    function getRank(m) {
+        if (m <= 1000) return 'Стажёр первого дня';
+        if (m <= 2000) return 'Боец с рохлей';
+        if (m <= 3000) return 'Гроза пиковых нагрузок';
+        if (m <= 5000) return 'Легенда РЦ';
+        return 'Сверхзвуковая Рысь Логистики';
+    }
+
+    function showQuip(text, borderColor = '#f59e0b', duration = 2200) {
+        if (rankBanner.classList.contains('show')) return;
+        quipToast.textContent = text;
+        quipToast.style.borderLeftColor = borderColor;
+        quipToast.classList.add('show');
+        clearTimeout(quipTimeout);
+        quipTimeout = setTimeout(() => {
+            quipToast.classList.remove('show');
+        }, duration);
+    }
+
+    function showRankBanner(rank) {
+        quipToast.classList.remove('show');
+        const sub = RANK_SUBTITLES[rank] || '';
+        rankBanner.innerHTML =
+            '🏆 Новый статус: ' + rank +
+            (sub ? `<span class="rank-banner-sub">${sub}</span>` : '');
+        rankBanner.classList.add('show');
+        clearTimeout(rankBannerTimeout);
+        rankBannerTimeout = setTimeout(() => {
+            rankBanner.classList.remove('show');
+        }, 2800);
+    }
+
+    function showToast(msg) {
+        toast.textContent = msg || 'Результат скопирован!';
+        toast.classList.add('show');
+        clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => toast.classList.remove('show'), 2600);
+    }
+
+    function startGame() {
+        if (soundEnabled) ensureAudioCtx();
+        gameState = 'PLAYING';
+        startScreen.style.display = 'none';
+        pauseScreen.style.display = 'none';
+        gameOverScreen.style.display = 'none';
+        pauseBtn.style.display = 'flex';
+        pauseBtn.textContent = '⏸';
+        newRecordBadge.style.display = 'none';
+        quipToast.classList.remove('show');
+        rankBanner.classList.remove('show');
+
+        score = 0;
+        scoreDisplay.textContent = '0';
+        currentRankName = getRank(0);
+        shiftStage = 0;
+        nightFactor = 0;
+        nyFactor = 0;
+        currentBpm = BASE_BPM;
+        currentPitchMult = 1;
+        musicStepIdx = 0;
+        musicStepTimer = 0.05;
+
+        baseSpeed = Math.min(10.8, Math.max(7.0, 6.2 * scale));
+        speed = baseSpeed;
+
+        obstacles = [];
+        bonuses = [];
+        flyingDebris = [];
+        particles = [];
+        floatingTexts = [];
+        afterimages = [];
+        speedLines = [];
+        runStats = { coffee: 0, smashed: 0, cagesCleared: 0, newUnlocked: [] };
+
+        player.isDucking = false;
+        player.width = player.standWidth;
+        player.height = player.standHeight;
+        player.x = player.baseX;
+        player.y = groundY - player.height;
+        player.vy = 0;
+        player.isGrounded = true;
+        player.jumpHoldTimer = 0;
+        player.jumpBufferMs = 0;
+        player.coyoteTimer = 0;
+        player.fastFalling = false;
+        player.turboTimer = 0;
+        player.scaleX = 1;
+        player.scaleY = 1;
+        player.tilt = 0;
+
+        isJumpPressed = false;
+        isDuckPressed = false;
+        isTouchDuckHeld = false;
+        touchDuckTimerMs = 0;
+
+        turboBadge.style.display = 'none';
+        turboBadge.classList.remove('ending');
+        turboBarFill.style.width = '100%';
+        nextObstacleTimer = 55;
+        nextBonusTimer = 580;
+        screenShake = 0;
+        lastTime = performance.now();
+    }
+
+    function triggerCrash(type) {
+        gameState = 'HIT_ANIM';
+        stopMusic();
+        pauseBtn.style.display = 'none';
+        quipToast.classList.remove('show');
+        isJumpPressed = false;
+        isDuckPressed = false;
+        isTouchDuckHeld = false;
+        touchDuckTimerMs = 0;
+
+        if (player.isDucking) {
+            player.isDucking = false;
+            player.width = player.standWidth;
+            player.height = player.standHeight;
+            player.y = groundY - player.height;
+        }
+
+        player.hitTimer = 26;
+        player.vy = -5.8 * Math.sqrt(scale);
+        screenShake = 12;
+        playSound('hit');
+        vibrate([45, 35, 70]);
+        spawnSparks(player.x + player.width * 0.7, player.y + player.height * 0.5, '#E30613', 14);
+
+        const list = crashPhrases[type] || crashPhrases.rokhlya;
+        document.getElementById('crashReason').textContent = list[Math.floor(Math.random() * list.length)];
+
+        const m = Math.floor(score);
+        const isNewRecord = m > bestScore && m > 0;
+        if (m > bestScore) {
+            bestScore = m;
+            saveBest(bestScore);
+            bestDisplay.textContent = bestScore;
+        }
+        newRecordBadge.style.display = isNewRecord ? 'inline-block' : 'none';
+        document.getElementById('finalScore').textContent = m + ' м';
+        document.getElementById('finalBest').textContent = bestScore + ' м';
+        document.getElementById('playerRank').textContent = getRank(m);
+        renderGameOverAchievements();
+    }
+
+    document.getElementById('startBtn').addEventListener('click', startGame);
+    document.getElementById('restartBtn').addEventListener('click', startGame);
+    document.getElementById('resumeBtn').addEventListener('click', togglePause);
+    document.getElementById('restartFromPauseBtn').addEventListener('click', startGame);
+    pauseBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        togglePause();
+    });
+
+    document.getElementById('shareBtn').addEventListener('click', () => {
+        const m = Math.floor(score);
+        const text =
+            '🐾 Форсаж на складе (Магнит Логистика)\n' +
+            '🏃 Пробежал: ' + m + ' м\n' +
+            '🏆 Статус: ' + getRank(m) + '\n' +
+            'Сможешь обогнать на перерыве? 👉 ' + window.location.href;
+
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+            document.execCommand('copy');
+            showToast('Результат скопирован в буфер!');
+        } catch (e) {
+            showToast('Скопируй результат вручную');
+        }
+        document.body.removeChild(ta);
+    });
+
+    // =========================================================================
+    // 8. ЧАСТИЦЫ, ВСПЛЫВАЮЩИЙ ТЕКСТ И СПАВН ОБЪЕКТОВ
+    // =========================================================================
+    function spawnDust(x, y, count) {
+        for (let i = 0; i < count; i++) {
+            particles.push({
+                x: x + (Math.random() - 0.5) * 20,
+                y: y - Math.random() * 6,
+                vx: -speed * 0.3 - Math.random() * 2.5,
+                vy: -Math.random() * 2.4 - 0.5,
+                size: 3 + Math.random() * 4.5,
+                color: '#94a3b8',
+                alpha: 0.75,
+                life: 1
+            });
+        }
+    }
+
+    function spawnSparks(x, y, color, count) {
+        for (let i = 0; i < count; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const spd = 2.5 + Math.random() * 6.5;
+            particles.push({
+                x,
+                y,
+                vx: Math.cos(angle) * spd,
+                vy: Math.sin(angle) * spd - 2,
+                size: 3 + Math.random() * 4,
+                color: i % 2 === 0 ? color : '#fef08a',
+                alpha: 1,
+                life: 1
+            });
+        }
+    }
+
+    function spawnFloatingText(x, y, text, color) {
+        floatingTexts.push({ x, y, text, color, vy: -1.8, life: 1 });
+    }
+
+    function spawnObstacle() {
+        const types = [
+            { type: 'rokhlya', w: Math.round(124 * scale), h: Math.round(84 * scale) },
+            { type: 'pallet',  w: Math.round(108 * scale), h: Math.round(106 * scale) },
+            { type: 'bale',    w: Math.round(112 * scale), h: Math.round(82 * scale) },
+            { type: 'cage',    w: Math.round(104 * scale), h: Math.round(134 * scale) },
+            { type: 'barrier', w: Math.round(142 * scale), h: Math.round(54 * scale), overhead: true }
+        ];
+        const pool = score < 120 ? types.slice(0, 3) : types;
+        const c = pool[Math.floor(Math.random() * pool.length)];
+
+        if (c.overhead) {
+            const clearance = Math.round(72 * scale);
+            obstacles.push({
+                type: 'barrier',
+                overhead: true,
+                x: width + 60,
+                y: groundY - clearance - c.h,
+                width: c.w,
+                height: c.h,
+                clearance: clearance,
+                passed: false,
+                duckedUnder: false
+            });
+        } else {
+            obstacles.push({
+                type: c.type,
+                overhead: false,
+                x: width + 60,
+                y: groundY - c.h + 2,
+                width: c.w,
+                height: c.h,
+                passed: false
+            });
+        }
+    }
+
+    function spawnBonus() {
+        const bw = Math.round(62 * scale);
+        const bh = Math.round(74 * scale);
+        const lowChance = Math.random() < 0.45;
+        const offsetY = lowChance ? Math.round(36 * scale) : Math.round(104 * scale);
+        bonuses.push({
+            x: width + 60,
+            y: groundY - bh - offsetY,
+            width: bw,
+            height: bh,
+            bob: Math.random() * Math.PI * 2
+        });
+    }
+
+    // =========================================================================
+    // 9. ОТРИСОВКА СПРАЙТОВ, БАЛКИ И ВЕКТОРНЫХ ЗАГЛУШЕК
+    // =========================================================================
+    function drawBarrierObstacle(x, y, w, h, clearance) {
+        ctx.save();
+        const postW = Math.max(8, Math.round(10 * scale));
+        const bottomY = y + h + clearance;
+        const postTopY = y - 6;
+        const postH = bottomY - postTopY;
+
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.2)';
+        ctx.beginPath();
+        ctx.ellipse(x + postW * 0.5, bottomY + 3, postW * 1.4, 5, 0, 0, Math.PI * 2);
+        ctx.ellipse(x + w - postW * 0.5, bottomY + 3, postW * 1.4, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        const drawPost = (px) => {
+            ctx.fillStyle = '#475569';
+            ctx.fillRect(px, postTopY, postW, postH);
+            ctx.fillStyle = '#94a3b8';
+            ctx.fillRect(px + 2, postTopY, Math.max(2, postW * 0.28), postH);
+            ctx.fillStyle = '#1e293b';
+            ctx.beginPath();
+            ctx.roundRect(px - postW * 0.55, bottomY - 7, postW * 2.1, 9, 3);
+            ctx.fill();
+            ctx.fillStyle = '#f59e0b';
+            ctx.beginPath();
+            ctx.roundRect(px - 2, postTopY - 4, postW + 4, 7, 3);
+            ctx.fill();
+        };
+        drawPost(x);
+        drawPost(x + w - postW);
+
+        const beamH = Math.round(h * 0.48);
+        const beamY = y + h - beamH;
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(x - 2, beamY, w + 4, beamH, 5);
+        ctx.clip();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(x - 2, beamY, w + 4, beamH);
+
+        ctx.fillStyle = '#E30613';
+        const stripeW = Math.max(12, Math.round(16 * scale));
+        for (let sx = x - beamH - 10; sx < x + w + beamH + 10; sx += stripeW * 2) {
+            ctx.beginPath();
+            ctx.moveTo(sx, beamY + beamH);
+            ctx.lineTo(sx + stripeW, beamY + beamH);
+            ctx.lineTo(sx + stripeW + beamH * 0.75, beamY);
+            ctx.lineTo(sx + beamH * 0.75, beamY);
+            ctx.closePath();
+            ctx.fill();
+        }
+        ctx.restore();
+
+        ctx.strokeStyle = '#991b1b';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(x - 2, beamY, w + 4, beamH, 5);
+        ctx.stroke();
+
+        const signW = Math.min(w - postW * 1.4, Math.round(118 * scale));
+        const signH = Math.round(h * 0.62);
+        const signX = x + (w - signW) / 2;
+        const signY = y - 2;
+
+        ctx.fillStyle = '#fef08a';
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.roundRect(signX, signY, signW, signH, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#991b1b';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = `900 ${Math.max(8, Math.round(9.5 * scale))}px Inter, Arial, sans-serif`;
+        ctx.fillText('⚠ ОСТОРОЖНО!', signX + signW / 2, signY + signH * 0.34);
+        ctx.fillStyle = '#1e293b';
+        ctx.font = `800 ${Math.max(7, Math.round(8.5 * scale))}px Inter, Arial, sans-serif`;
+        ctx.fillText('Идёт уборка', signX + signW / 2, signY + signH * 0.72);
+
+        ctx.restore();
+    }
+
+    function drawFallbackEntity(name, x, y, w, h) {
+        ctx.save();
+        if (name === 'rokhlya') {
+            ctx.fillStyle = '#dc2626';
+            ctx.beginPath();
+            ctx.roundRect(x + w * 0.08, y + h * 0.66, w * 0.84, h * 0.2, 6);
+            ctx.fill();
+            ctx.fillStyle = '#991b1b';
+            ctx.fillRect(x + w * 0.14, y + h * 0.38, w * 0.22, h * 0.34);
+            ctx.strokeStyle = '#dc2626';
+            ctx.lineWidth = Math.max(4, w * 0.055);
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(x + w * 0.24, y + h * 0.4);
+            ctx.lineTo(x + w * 0.14, y + h * 0.08);
+            ctx.stroke();
+            ctx.fillStyle = '#1e293b';
+            ctx.beginPath();
+            ctx.arc(x + w * 0.24, y + h * 0.88, h * 0.12, 0, Math.PI * 2);
+            ctx.arc(x + w * 0.82, y + h * 0.9, h * 0.09, 0, Math.PI * 2);
+            ctx.fill();
+        } else if (name === 'pallet') {
+            ctx.fillStyle = '#92400e';
+            ctx.fillRect(x + w * 0.05, y + h * 0.82, w * 0.9, h * 0.18);
+            ctx.fillStyle = '#d97706';
+            ctx.beginPath();
+            ctx.roundRect(x + w * 0.08, y + h * 0.42, w * 0.42, h * 0.4, 5);
+            ctx.roundRect(x + w * 0.52, y + h * 0.46, w * 0.4, h * 0.36, 5);
+            ctx.roundRect(x + w * 0.18, y + h * 0.08, w * 0.62, h * 0.34, 5);
+            ctx.fill();
+            ctx.fillStyle = '#E30613';
+            ctx.fillRect(x + w * 0.45, y + h * 0.08, w * 0.09, h * 0.34);
+            ctx.fillRect(x + w * 0.26, y + h * 0.42, w * 0.08, h * 0.4);
+        } else if (name === 'bale') {
+            ctx.fillStyle = '#b45309';
+            ctx.beginPath();
+            ctx.roundRect(x + w * 0.06, y + h * 0.12, w * 0.88, h * 0.86, 10);
+            ctx.fill();
+            ctx.fillStyle = '#d97706';
+            ctx.fillRect(x + w * 0.12, y + h * 0.24, w * 0.76, h * 0.14);
+            ctx.fillRect(x + w * 0.12, y + h * 0.56, w * 0.76, h * 0.16);
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.lineWidth = Math.max(3, w * 0.035);
+            ctx.beginPath();
+            ctx.moveTo(x + w * 0.28, y + h * 0.12);
+            ctx.lineTo(x + w * 0.28, y + h * 0.98);
+            ctx.moveTo(x + w * 0.72, y + h * 0.12);
+            ctx.lineTo(x + w * 0.72, y + h * 0.98);
+            ctx.stroke();
+        } else if (name === 'cage') {
+            ctx.fillStyle = '#475569';
+            ctx.fillRect(x + w * 0.08, y + h * 0.84, w * 0.84, h * 0.09);
+            ctx.fillStyle = '#d97706';
+            ctx.fillRect(x + w * 0.16, y + h * 0.48, w * 0.68, h * 0.36);
+            ctx.fillStyle = '#ef4444';
+            ctx.fillRect(x + w * 0.2, y + h * 0.18, w * 0.58, h * 0.3);
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(x + w * 0.1, y + h * 0.06, w * 0.8, h * 0.78);
+            for (let i = 1; i <= 3; i++) {
+                ctx.beginPath();
+                ctx.moveTo(x + w * (0.1 + i * 0.2), y + h * 0.06);
+                ctx.lineTo(x + w * (0.1 + i * 0.2), y + h * 0.84);
+                ctx.stroke();
+            }
+            ctx.fillStyle = '#1e293b';
+            ctx.beginPath();
+            ctx.arc(x + w * 0.22, y + h * 0.93, h * 0.065, 0, Math.PI * 2);
+            ctx.arc(x + w * 0.78, y + h * 0.93, h * 0.065, 0, Math.PI * 2);
+            ctx.fill();
+        } else if (name === 'bonus') {
+            ctx.fillStyle = '#E30613';
+            ctx.beginPath();
+            ctx.moveTo(x + w * 0.18, y + h * 0.24);
+            ctx.lineTo(x + w * 0.82, y + h * 0.24);
+            ctx.lineTo(x + w * 0.72, y + h * 0.94);
+            ctx.lineTo(x + w * 0.28, y + h * 0.94);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#d97706';
+            ctx.fillRect(x + w * 0.22, y + h * 0.44, w * 0.56, h * 0.28);
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.roundRect(x + w * 0.12, y + h * 0.14, w * 0.76, h * 0.13, 6);
+            ctx.fill();
+            ctx.font = `900 ${Math.round(h * 0.26)}px Arial`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('M', x + w * 0.5, y + h * 0.59);
+        } else if (name === 'lynx_duck') {
+            ctx.fillStyle = '#E30613';
+            ctx.beginPath();
+            ctx.roundRect(x + w * 0.18, y + h * 0.34, w * 0.48, h * 0.44, 10);
+            ctx.fill();
+            ctx.fillStyle = '#334155';
+            ctx.beginPath();
+            ctx.roundRect(x + w * 0.54, y + h * 0.52, w * 0.4, h * 0.36, 8);
+            ctx.fill();
+            ctx.fillStyle = '#f59e0b';
+            ctx.beginPath();
+            ctx.arc(x + w * 0.38, y + h * 0.28, h * 0.26, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(x + w * 0.38, y + h * 0.24, h * 0.27, Math.PI, 0);
+            ctx.fill();
+            ctx.fillStyle = '#E30613';
+            ctx.fillRect(x + w * 0.22, y + h * 0.19, h * 0.55, h * 0.08);
+        } else if (name.startsWith('lynx')) {
+            const isHit = name === 'lynx_hit' || name === 'lynx_sit';
+            const isJump = name === 'lynx_jump';
+            const stride = name === 'lynx2' ? -1 : 1;
+
+            ctx.fillStyle = '#E30613';
+            ctx.beginPath();
+            ctx.roundRect(x + w * 0.24, y + h * 0.4, w * 0.5, h * 0.38, 12);
+            ctx.fill();
+            ctx.fillStyle = '#e2e8f0';
+            ctx.fillRect(x + w * 0.26, y + h * 0.56, w * 0.46, h * 0.07);
+
+            ctx.fillStyle = '#f59e0b';
+            ctx.beginPath();
+            ctx.arc(x + w * 0.52, y + h * 0.25, w * 0.24, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(x + w * 0.34, y + h * 0.14);
+            ctx.lineTo(x + w * 0.38, y + h * 0.01);
+            ctx.lineTo(x + w * 0.48, y + h * 0.11);
+            ctx.moveTo(x + w * 0.58, y + h * 0.11);
+            ctx.lineTo(x + w * 0.68, y + h * 0.01);
+            ctx.lineTo(x + w * 0.72, y + h * 0.14);
+            ctx.fill();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(x + w * 0.52, y + h * 0.2, w * 0.26, Math.PI, 0);
+            ctx.fill();
+            ctx.fillStyle = '#E30613';
+            ctx.fillRect(x + w * 0.28, y + h * 0.18, w * 0.52, h * 0.04);
+
+            ctx.fillStyle = '#0f172a';
+            if (isHit) {
+                ctx.lineWidth = 2.5;
+                ctx.strokeStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.moveTo(x + w * 0.56, y + h * 0.21);
+                ctx.lineTo(x + w * 0.64, y + h * 0.27);
+                ctx.moveTo(x + w * 0.64, y + h * 0.21);
+                ctx.lineTo(x + w * 0.56, y + h * 0.27);
+                ctx.stroke();
+            } else {
+                ctx.beginPath();
+                ctx.arc(x + w * 0.6, y + h * 0.24, w * 0.04, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = Math.max(7, w * 0.11);
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            if (isJump) {
+                ctx.moveTo(x + w * 0.4, y + h * 0.76);
+                ctx.lineTo(x + w * 0.24, y + h * 0.92);
+                ctx.moveTo(x + w * 0.58, y + h * 0.76);
+                ctx.lineTo(x + w * 0.76, y + h * 0.88);
+            } else {
+                ctx.moveTo(x + w * 0.42, y + h * 0.76);
+                ctx.lineTo(x + w * (0.42 + stride * 0.18), y + h * 0.95);
+                ctx.moveTo(x + w * 0.56, y + h * 0.76);
+                ctx.lineTo(x + w * (0.56 - stride * 0.18), y + h * 0.95);
+            }
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+
+    function drawSticker(name, x, y, w, h) {
+        const spr = sprites[name];
+        const ready = spr && (spr instanceof HTMLCanvasElement || (spr.complete && spr.naturalWidth > 0));
+        if (ready) {
+            const sw = spr.naturalWidth || spr.width;
+            const sh = spr.naturalHeight || spr.height;
+            const ratio = sw / sh;
+            // Без урезания ширины лимитом 1.45 — сохраняем чистые пропорции по высоте (включая крупный подкат)
+            const dh = h;
+            const dw = dh * ratio;
+            const dx = x + (w - dw) / 2;
+            const dy = y + (h - dh);
+
+            ctx.save();
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.shadowColor = 'rgba(255, 255, 255, 0.9)';
+            ctx.shadowBlur = 5;
+            ctx.drawImage(spr, dx, dy, dw, dh);
+            ctx.restore();
+
+            ctx.drawImage(spr, dx, dy, dw, dh);
+        } else {
+            drawFallbackEntity(name, x, y, w, h);
+        }
+    }
+
+    // =========================================================================
+    // 10. ЖИВОЙ МНОГОСЛОЙНЫЙ ФОН СКЛАДА (ДЕНЬ / НОЧЬ / ПИК 2027 / ПОРТРЕТ)
+    // =========================================================================
+    function mixRgb(dayRgb, nightRgb, t, alpha) {
+        const r = Math.round(dayRgb[0] + (nightRgb[0] - dayRgb[0]) * t);
+        const g = Math.round(dayRgb[1] + (nightRgb[1] - dayRgb[1]) * t);
+        const b = Math.round(dayRgb[2] + (nightRgb[2] - dayRgb[2]) * t);
+        return alpha !== undefined ? `rgba(${r}, ${g}, ${b}, ${alpha})` : `rgb(${r}, ${g}, ${b})`;
+    }
+
+    function drawBackground() {
+        const wallBaseY = groundY - 12;
+        const nf = nightFactor;
+        const ceilingBottom = isPortrait ? Math.round(Math.min(height * 0.22, 168)) : 24;
+
+        // 1. Градиент стен склада (день -> ночные тёмно-синие тона)
+        const wallGrad = ctx.createLinearGradient(0, 0, 0, wallBaseY);
+        wallGrad.addColorStop(0, mixRgb([219, 228, 240], [15, 23, 42], nf));
+        wallGrad.addColorStop(0.5, mixRgb([237, 242, 247], [23, 37, 68], nf));
+        wallGrad.addColorStop(1, mixRgb([248, 250, 252], [30, 41, 69], nf));
+        ctx.fillStyle = wallGrad;
+        ctx.fillRect(0, 0, width, wallBaseY);
+
+        // 2. Потолочные конструкции: в портрете опускаем фермы, вентиляцию и указатели
+        if (isPortrait) {
+            ctx.fillStyle = mixRgb([184, 198, 216], [11, 18, 34], nf);
+            ctx.fillRect(0, 0, width, ceilingBottom);
+
+            // Вентиляционная труба с хомутами
+            const ductY = Math.round(ceilingBottom * 0.28);
+            const ductH = Math.round(ceilingBottom * 0.24);
+            const ductGrad = ctx.createLinearGradient(0, ductY, 0, ductY + ductH);
+            ductGrad.addColorStop(0, mixRgb([203, 213, 225], [51, 65, 85], nf));
+            ductGrad.addColorStop(0.5, mixRgb([241, 245, 249], [71, 85, 105], nf));
+            ductGrad.addColorStop(1, mixRgb([148, 163, 184], [30, 41, 59], nf));
+            ctx.fillStyle = ductGrad;
+            ctx.fillRect(0, ductY, width, ductH);
+
+            ctx.fillStyle = mixRgb([100, 116, 139], [15, 23, 42], nf);
+            for (let cx = -(bgOffset1 * 0.45 % 110) - 110; cx < width + 110; cx += 110) {
+                ctx.fillRect(cx, ductY - 2, 5, ductH + 4);
+            }
+
+            // Стальная потолочная ферма с диагональными раскосами
+            const trussTop = Math.round(ceilingBottom * 0.64);
+            const trussH = ceilingBottom - trussTop;
+            ctx.fillStyle = mixRgb([100, 116, 139], [30, 41, 59], nf);
+            ctx.fillRect(0, trussTop, width, 6);
+            ctx.fillRect(0, ceilingBottom - 6, width, 6);
+
+            ctx.strokeStyle = mixRgb([100, 116, 139], [51, 65, 85], nf);
+            ctx.lineWidth = 3;
+            const trussStep = 44;
+            for (let tx = -(bgOffset1 * 0.55 % trussStep) - trussStep; tx < width + trussStep; tx += trussStep) {
+                ctx.beginPath();
+                ctx.moveTo(tx, trussTop + 4);
+                ctx.lineTo(tx + trussStep * 0.5, ceilingBottom - 4);
+                ctx.lineTo(tx + trussStep, trussTop + 4);
+                ctx.stroke();
+            }
+        } else {
+            ctx.fillStyle = mixRgb([203, 213, 225], [15, 23, 42], nf);
+            ctx.fillRect(0, 0, width, 18);
+            ctx.fillStyle = mixRgb([148, 163, 184], [51, 65, 85], nf);
+            ctx.fillRect(0, 18, width, 4);
+        }
+
+        // Светильники и конусы света (ночью — яркие тёпло-жёлтые)
+        const lightStep = Math.round((isPortrait ? 260 : 360) * Math.max(0.85, scale * 0.85));
+        const lightY = isPortrait ? ceilingBottom : 22;
+        for (let lx = -(bgOffset1 * 0.65 % lightStep) - lightStep; lx < width + lightStep; lx += lightStep) {
+            const cx = lx + 90;
+            const cone = ctx.createLinearGradient(cx, lightY + 2, cx, wallBaseY);
+            cone.addColorStop(0, mixRgb([255, 252, 230], [254, 240, 138], nf, 0.42 + nf * 0.3));
+            cone.addColorStop(0.6, mixRgb([255, 252, 230], [253, 224, 71], nf, 0.08 + nf * 0.16));
+            cone.addColorStop(1, 'rgba(253, 224, 71, 0)');
+            ctx.fillStyle = cone;
+            ctx.beginPath();
+            ctx.moveTo(cx - 40, lightY + 4);
+            ctx.lineTo(cx + 40, lightY + 4);
+            ctx.lineTo(cx + 155, wallBaseY);
+            ctx.lineTo(cx - 155, wallBaseY);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = mixRgb([100, 116, 139], [51, 65, 85], nf);
+            ctx.fillRect(cx - 44, lightY - 4, 88, 7);
+            ctx.fillStyle = nf > 0.35 ? '#fde047' : '#fef9c3';
+            ctx.fillRect(cx - 38, lightY + 2, 76, 5);
+        }
+
+        // Подвесные указатели в портретном режиме («ЗОНА ОТГРУЗКИ», «РЦ МАГНИТ», «ЗОНА ПРИЁМКИ»)
+        if (isPortrait) {
+            const signStep = 310;
+            const signs = ['ЗОНА ОТГРУЗКИ', 'РЦ МАГНИТ', 'ЗОНА ПРИЁМКИ'];
+            let signIdx = Math.floor((bgOffset1 * 0.6) / signStep);
+            for (let sx = -((bgOffset1 * 0.6) % signStep) - signStep; sx < width + signStep; sx += signStep) {
+                signIdx++;
+                const label = signs[((signIdx % signs.length) + signs.length) % signs.length];
+                const sw = 136;
+                const sh = 24;
+                const sy = ceilingBottom + 18;
+
+                ctx.strokeStyle = mixRgb([100, 116, 139], [71, 85, 105], nf);
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(sx + 18, ceilingBottom);
+                ctx.lineTo(sx + 18, sy);
+                ctx.moveTo(sx + sw - 18, ceilingBottom);
+                ctx.lineTo(sx + sw - 18, sy);
+                ctx.stroke();
+
+                ctx.fillStyle = label === 'РЦ МАГНИТ' ? '#E30613' : '#1e293b';
+                ctx.beginPath();
+                ctx.roundRect(sx, sy, sw, sh, 6);
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '800 10px Inter, Arial, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(label, sx + sw / 2, sy + sh / 2 + 0.5);
+            }
+        }
+
+        // 3. Дальний план: окна (со звёздами ночью), ворота отгрузки и плакаты «ПИК 2027»
+        const dockStep = Math.round(520 * Math.max(0.85, scale * 0.8));
+        const dockW = Math.round(136 * Math.max(0.85, scale * 0.8));
+        const dockH = Math.min(Math.round(165 * Math.max(0.85, scale * 0.8)), wallBaseY - ceilingBottom - 50);
+        const blinkOn = Math.sin(animClock * 4.5) > 0;
+        let dockIdx = Math.floor((bgOffset1 * 0.7) / dockStep);
+
+        for (let dx = -((bgOffset1 * 0.7) % dockStep) - dockStep; dx < width + dockStep; dx += dockStep) {
+            dockIdx++;
+            const dy = wallBaseY - dockH;
+
+            if (!isPortrait) {
+                ctx.fillStyle = mixRgb([203, 213, 225], [30, 41, 59], nf);
+                ctx.fillRect(dx + 20, 42, dockW * 1.15, 28);
+                ctx.fillStyle = mixRgb([224, 242, 254], [12, 20, 48], nf, 0.88);
+                ctx.fillRect(dx + 26, 46, dockW * 0.5, 20);
+                ctx.fillRect(dx + 32 + dockW * 0.5, 46, dockW * 0.5, 20);
+                if (nf > 0.4) {
+                    ctx.fillStyle = `rgba(254, 249, 195, ${(nf - 0.3) * 0.9})`;
+                    ctx.fillRect(dx + 38, 52, 2, 2);
+                    ctx.fillRect(dx + 58, 57, 2, 2);
+                    ctx.fillRect(dx + 46 + dockW * 0.5, 51, 2, 2);
+                }
+            }
+
+            ctx.fillStyle = mixRgb([226, 232, 240], [38, 50, 74], nf);
+            ctx.fillRect(dx, dy, dockW, dockH);
+            ctx.strokeStyle = mixRgb([203, 213, 225], [51, 65, 85], nf);
+            ctx.lineWidth = 2;
+            ctx.strokeRect(dx, dy, dockW, dockH);
+            for (let sy = dy + 22; sy < wallBaseY; sy += 22) {
+                ctx.beginPath();
+                ctx.moveTo(dx, sy);
+                ctx.lineTo(dx + dockW, sy);
+                ctx.stroke();
+            }
+
+            ctx.fillStyle = '#E30613';
+            ctx.fillRect(dx + dockW * 0.25, dy - 22, dockW * 0.5, 18);
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 10px Inter, Arial, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            const gateNum = ((dockIdx % 12) + 12) % 12 + 1;
+            ctx.fillText('ДОК ' + gateNum, dx + dockW * 0.5, dy - 13);
+
+            ctx.fillStyle = blinkOn ? '#f59e0b' : mixRgb([203, 213, 225], [51, 65, 85], nf);
+            ctx.beginPath();
+            ctx.arc(dx + dockW + 10, dy + 10, 5, 0, Math.PI * 2);
+            ctx.fill();
+            if (blinkOn) {
+                ctx.fillStyle = 'rgba(245, 158, 11, 0.35)';
+                ctx.beginPath();
+                ctx.arc(dx + dockW + 10, dy + 10, 12, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Праздничные плакаты «ПИК 2027» на стенах между доками от 5000 м
+            if (nyFactor > 0.02) {
+                const pw = Math.round(112 * Math.max(0.85, scale * 0.8));
+                const ph = Math.round(52 * Math.max(0.85, scale * 0.8));
+                const px = dx + dockW + (dockStep - dockW - pw) * 0.5;
+                const py = dy + Math.max(12, dockH * 0.2);
+
+                ctx.save();
+                ctx.globalAlpha = nyFactor;
+                ctx.fillStyle = '#b91c1c';
+                ctx.strokeStyle = '#fbbf24';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.roundRect(px, py, pw, ph, 7);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.fillStyle = '#fef08a';
+                ctx.font = `900 ${Math.max(10, Math.round(12 * scale * 0.85))}px Inter, Arial, sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('🎄 ПИК 2027', px + pw / 2, py + ph * 0.38);
+                ctx.fillStyle = '#ffffff';
+                ctx.font = `700 ${Math.max(8, Math.round(9 * scale * 0.85))}px Inter, Arial, sans-serif`;
+                ctx.fillText('РЦ МАГНИТ', px + pw / 2, py + ph * 0.72);
+                ctx.restore();
+            }
+        }
+
+        // 4. Средний план: детальные стеллажи (в портрете 4–5 ярусов до потолка + гирлянды от 5000 м)
+        const rackStep = Math.round((isPortrait ? 280 : 370) * Math.max(0.88, scale * 0.8));
+        const rackW = Math.round((isPortrait ? 196 : 218) * Math.max(0.88, scale * 0.8));
+        const availWallH = Math.max(160, wallBaseY - ceilingBottom - (isPortrait ? 4 : 46));
+        const rackLevels = isPortrait ? (availWallH > 340 ? 5 : 4) : 3;
+        const rackH = isPortrait
+            ? availWallH
+            : Math.min(Math.round(268 * Math.max(0.88, scale * 0.8)), availWallH);
+
+        const startSlot = Math.floor(bgOffset2 / rackStep);
+        let slotCounter = startSlot - 1;
+        const garlandColors = ['#ef4444', '#fbbf24', '#22c55e'];
+
+        for (let rx = -(bgOffset2 % rackStep) - rackStep; rx < width + rackStep; rx += rackStep) {
+            slotCounter++;
+            const ry = wallBaseY - rackH;
+
+            ctx.fillStyle = mixRgb([148, 163, 184], [15, 23, 42], nf, 0.16);
+            ctx.fillRect(rx + 6, ry + 6, rackW, rackH - 6);
+
+            ctx.fillStyle = mixRgb([148, 163, 184], [71, 85, 105], nf);
+            ctx.fillRect(rx, ry, 9, rackH);
+            ctx.fillRect(rx + rackW - 9, ry, 9, rackH);
+
+            ctx.strokeStyle = mixRgb([148, 163, 184], [51, 65, 85], nf, 0.38);
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(rx + 9, ry + 18);
+            ctx.lineTo(rx + rackW - 9, wallBaseY - 12);
+            ctx.moveTo(rx + rackW - 9, ry + 18);
+            ctx.lineTo(rx + 9, wallBaseY - 12);
+            ctx.stroke();
+
+            if (!isPortrait) {
+                const secCode = ['A', 'B', 'C', 'M'][((slotCounter % 4) + 4) % 4];
+                const secNum = (((slotCounter * 3) % 9) + 9) % 9 + 1;
+                ctx.fillStyle = '#1e293b';
+                ctx.beginPath();
+                ctx.roundRect(rx + rackW * 0.5 - 26, ry - 18, 52, 16, 4);
+                ctx.fill();
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '800 10px Inter, Arial, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(secCode + '-0' + secNum, rx + rackW * 0.5, ry - 10);
+            }
+
+            const levelSpacing = rackH / (rackLevels + 0.25);
+            for (let lvl = 1; lvl <= rackLevels; lvl++) {
+                const by = wallBaseY - Math.round(lvl * levelSpacing);
+                ctx.fillStyle = mixRgb([251, 146, 60], [217, 119, 6], nf);
+                ctx.fillRect(rx, by, rackW, 7);
+                ctx.fillStyle = mixRgb([234, 88, 12], [154, 52, 18], nf);
+                ctx.fillRect(rx, by + 5, rackW, 2);
+
+                const seed = Math.abs(slotCounter * 7 + lvl * 13);
+                const maxBoxH = Math.max(22, Math.round(levelSpacing * 0.62));
+                const box1W = Math.min(rackW * 0.34, 44 + (seed % 16));
+                const box1H = Math.min(maxBoxH, 26 + (seed % 12));
+                const box2W = Math.min(rackW * 0.38, 48 + ((seed * 3) % 18));
+                const box2H = Math.min(maxBoxH, 30 + ((seed * 5) % 12));
+
+                ctx.fillStyle = mixRgb([203, 213, 225], [71, 85, 105], nf);
+                ctx.fillRect(rx + 16, by - box1H, box1W, box1H);
+                ctx.fillStyle = mixRgb([148, 163, 184], [51, 65, 85], nf);
+                ctx.fillRect(rx + 16 + box1W * 0.45, by - box1H, 6, box1H * 0.35);
+
+                ctx.fillStyle = (seed % 3 === 0)
+                    ? mixRgb([252, 165, 165], [153, 27, 27], nf)
+                    : mixRgb([214, 211, 209], [100, 116, 139], nf);
+                ctx.fillRect(rx + rackW * 0.5, by - box2H, box2W, box2H);
+                ctx.fillStyle = `rgba(255,255,255,${0.45 - nf * 0.25})`;
+                ctx.fillRect(rx + rackW * 0.5 + 6, by - box2H + 5, 14, 7);
+
+                // Новогодние мигающие гирлянды на балках стеллажей от 5000 м
+                if (nyFactor > 0.02) {
+                    ctx.save();
+                    ctx.globalAlpha = nyFactor;
+                    const bulbCount = 7;
+                    for (let b = 0; b < bulbCount; b++) {
+                        const bx = rx + 14 + (b / (bulbCount - 1)) * (rackW - 28);
+                        const sag = Math.sin((b / (bulbCount - 1)) * Math.PI) * 5;
+                        const byBulb = by + 9 + sag;
+                        const color = garlandColors[(b + lvl + Math.abs(slotCounter)) % garlandColors.length];
+                        const twinkle = 0.45 + 0.55 * Math.sin(animClock * 6 + b * 1.4 + lvl);
+
+                        ctx.fillStyle = color;
+                        ctx.globalAlpha = nyFactor * twinkle;
+                        ctx.beginPath();
+                        ctx.arc(bx, byBulb, 3.2, 0, Math.PI * 2);
+                        ctx.fill();
+
+                        ctx.globalAlpha = nyFactor * twinkle * 0.35;
+                        ctx.beginPath();
+                        ctx.arc(bx, byBulb, 7.5, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                    ctx.restore();
+                }
+            }
+        }
+
+        // 5. Летающие пылинки в лучах света
+        for (let i = 0; i < dustMotes.length; i++) {
+            const m = dustMotes[i];
+            ctx.fillStyle = nf > 0.4
+                ? `rgba(254, 240, 138, ${m.alpha * 0.85})`
+                : `rgba(255, 255, 255, ${m.alpha})`;
+            ctx.beginPath();
+            ctx.arc(m.x, m.y + Math.sin(animClock * 1.4 + m.phase) * 5, m.r, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // 6. Пол склада (в портрете — тёмно-серый бетонный разрез с жёлто-чёрной сигнальной полосой)
+        const floorGrad = ctx.createLinearGradient(0, wallBaseY, 0, groundY + 34);
+        floorGrad.addColorStop(0, mixRgb([203, 213, 225], [51, 65, 85], nf));
+        floorGrad.addColorStop(0.5, mixRgb([216, 225, 236], [38, 50, 70], nf));
+        floorGrad.addColorStop(1, mixRgb([148, 163, 184], [30, 41, 59], nf));
+        ctx.fillStyle = floorGrad;
+        ctx.fillRect(0, wallBaseY, width, height - wallBaseY);
+
+        ctx.fillStyle = '#E30613';
+        ctx.fillRect(0, wallBaseY, width, 6);
+        ctx.fillStyle = `rgba(255, 255, 255, ${0.55 - nf * 0.3})`;
+        ctx.fillRect(0, wallBaseY + 6, width, 2);
+
+        const cutawayY = groundY + (isPortrait ? 18 : 34);
+        ctx.strokeStyle = mixRgb([148, 163, 184], [71, 85, 105], nf, 0.38);
+        ctx.lineWidth = 2;
+        for (let fx = -(floorOffset % 170) - 170; fx < width + 170; fx += 170) {
+            ctx.beginPath();
+            ctx.moveTo(fx, wallBaseY + 8);
+            ctx.lineTo(fx - (isPortrait ? 16 : 38), isPortrait ? cutawayY : height);
+            ctx.stroke();
+        }
+
+        if (isPortrait) {
+            // Жёлто-чёрная диагональная сигнальная полоса на кромке пола
+            const hazardH = 14;
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(0, cutawayY, width, hazardH);
+            ctx.clip();
+            ctx.fillStyle = '#facc15';
+            ctx.fillRect(0, cutawayY, width, hazardH);
+            ctx.fillStyle = '#0f172a';
+            const hStep = 28;
+            for (let hx = -(floorOffset % hStep) - hStep; hx < width + hStep * 2; hx += hStep) {
+                ctx.beginPath();
+                ctx.moveTo(hx, cutawayY + hazardH);
+                ctx.lineTo(hx + 14, cutawayY + hazardH);
+                ctx.lineTo(hx + 24, cutawayY);
+                ctx.lineTo(hx + 10, cutawayY);
+                ctx.closePath();
+                ctx.fill();
+            }
+            ctx.restore();
+
+            // Тёмно-серый бетонный разрез пола ниже сигнальной полосы
+            const slabY = cutawayY + hazardH;
+            const slabGrad = ctx.createLinearGradient(0, slabY, 0, height);
+            slabGrad.addColorStop(0, '#334155');
+            slabGrad.addColorStop(0.35, '#1e293b');
+            slabGrad.addColorStop(1, '#0f172a');
+            ctx.fillStyle = slabGrad;
+            ctx.fillRect(0, slabY, width, height - slabY);
+
+            // Текстура бетонных швов и заклёпок в разрезе
+            ctx.fillStyle = 'rgba(148, 163, 184, 0.14)';
+            for (let bx = -(floorOffset * 0.9 % 96) - 96; bx < width + 96; bx += 96) {
+                ctx.fillRect(bx, slabY, 2, height - slabY);
+                ctx.fillRect(bx + 18, slabY + 18, 22, 4);
+                ctx.fillRect(bx + 52, slabY + 42, 16, 4);
+            }
+        } else {
+            ctx.fillStyle = 'rgba(250, 204, 21, 0.65)';
+            for (let fx = -(floorOffset % 150) - 150; fx < width + 150; fx += 150) {
+                ctx.beginPath();
+                ctx.roundRect(fx, groundY + 22, 68, 5, 2);
+                ctx.fill();
+            }
+        }
+
+        if (player.turboTimer > 0) {
+            const pulse = 0.14 + Math.sin(animClock * 14) * 0.04;
+            const vig = ctx.createRadialGradient(width / 2, height / 2, width * 0.25, width / 2, height / 2, width * 0.72);
+            vig.addColorStop(0, 'rgba(245, 158, 11, 0)');
+            vig.addColorStop(1, `rgba(245, 158, 11, ${pulse})`);
+            ctx.fillStyle = vig;
+            ctx.fillRect(0, 0, width, height);
+        }
+    }
+
+    // =========================================================================
+    // 11. ГЛАВНЫЙ ИГРОВОЙ ЦИКЛ (UPDATE + RENDER)
+    // =========================================================================
+    function updateAndDraw(ts) {
+        const dtMs = Math.min(Math.max(ts - lastTime, 0), 34) || 16.67;
+        const dt = dtMs / 16.67;
+        lastTime = ts;
+
+        updateBackgroundMusic(dtMs / 1000);
+
+        if (gameState !== 'PAUSED') {
+            animClock += dt * 0.03;
+            for (let i = 0; i < dustMotes.length; i++) {
+                const m = dustMotes[i];
+                m.x -= m.speed * (gameState === 'PLAYING' ? 2.6 : 0.7) * dt;
+                if (m.x < -10) {
+                    m.x = width + 10;
+                    m.y = Math.random() * Math.max(120, groundY - 40);
+                }
+            }
+        }
+
+        if (gameState === 'PLAYING') {
+            speed = baseSpeed + Math.min(8.5 * scale, score * 0.0023);
+            const curSpeed = player.turboTimer > 0 ? speed * 1.35 : speed;
+
+            bgOffset1 += curSpeed * 0.22 * dt;
+            bgOffset2 += curSpeed * 0.48 * dt;
+            floorOffset += curSpeed * dt;
+
+            score += (curSpeed * 0.042) * (player.turboTimer > 0 ? 2 : 1) * dt;
+            const intScore = Math.floor(score);
+            scoreDisplay.textContent = intScore;
+
+            // Плавная смена времени суток и Новогоднего пика по метрам
+            const targetNight = intScore >= 1000 ? 1 : 0;
+            const targetNy = intScore >= 3000 ? 1 : 0;
+            nightFactor += (targetNight - nightFactor) * Math.min(1, 0.018 * dt);
+            nyFactor += (targetNy - nyFactor) * Math.min(1, 0.025 * dt);
+
+            if (shiftStage === 0 && intScore >= 1000) {
+                shiftStage = 1;
+                showToast('🌙 Ночная смена началась!');
+            } else if (shiftStage < 2 && intScore >= 3000) {
+                shiftStage = 2;
+                showToast('🎄 Новогодний пик! Держи темп!');
+            }
+
+            // Проверка нового статуса
+            const newRank = getRank(intScore);
+            if (newRank !== currentRankName) {
+                currentRankName = newRank;
+                playSound('rank');
+                showRankBanner(newRank);
+            }
+
+            // Проверка ачивок за пройденное расстояние
+            if (intScore >= 1000) unlockAchievement('first_km');
+            if (intScore >= 3000) unlockAchievement('marathon');
+            if (intScore >= 5000) unlockAchievement('legend');
+
+            // Таймер Турбо-режима
+            if (player.turboTimer > 0) {
+                player.turboTimer -= dt;
+                const pct = Math.max(0, (player.turboTimer / TURBO_MAX) * 100);
+                turboBarFill.style.width = pct + '%';
+                if (player.turboTimer < 65) turboBadge.classList.add('ending');
+                if (player.turboTimer <= 0) {
+                    player.turboTimer = 0;
+                    turboBadge.style.display = 'none';
+                    turboBadge.classList.remove('ending');
+                }
+            }
+
+            // Таймер подката для мобильного свайпа вниз (минимум 0.55 сек)
+            if (touchDuckTimerMs > 0) {
+                touchDuckTimerMs = Math.max(0, touchDuckTimerMs - dtMs);
+            }
+            const wantDuck = isDuckPressed || isTouchDuckHeld || touchDuckTimerMs > 0;
+
+            // Буфер прыжка (100 мс) и coyote time
+            if (player.jumpBufferMs > 0) {
+                player.jumpBufferMs = Math.max(0, player.jumpBufferMs - dtMs);
+            }
+            if (player.isGrounded) {
+                player.coyoteTimer = 5;
+            } else if (player.coyoteTimer > 0) {
+                player.coyoteTimer -= dt;
+            }
+
+            // Удержание прыжка для высокого прыжка
+            if (isJumpPressed && !player.isGrounded && !player.fastFalling && player.jumpHoldTimer < player.maxJumpHold && player.vy < 0) {
+                player.vy -= 0.45 * scale * dt;
+                player.jumpHoldTimer += dt;
+            }
+
+            // Физика падения
+            const wasGrounded = player.isGrounded;
+            const gravMult = player.fastFalling ? 2.4 : 1;
+            player.vy += player.gravity * gravMult * dt;
+            player.y += player.vy * dt;
+
+            if (player.y >= groundY - player.height) {
+                player.y = groundY - player.height;
+                player.vy = 0;
+                player.isGrounded = true;
+                if (!wasGrounded) {
+                    const shouldSlideNow = player.fastFalling || wantDuck;
+                    player.fastFalling = false;
+                    if (shouldSlideNow) {
+                        setDuckState(true);
+                    } else {
+                        player.scaleX = 1.14;
+                        player.scaleY = 0.86;
+                        spawnDust(player.x + player.width * 0.5, groundY, 6);
+                        if (player.jumpBufferMs > 0) {
+                            executeJump();
+                        }
+                    }
+                }
+            }
+
+            // Управление подкатом на земле
+            if (player.isGrounded) {
+                if (wantDuck) {
+                    setDuckState(true);
+                    if (Math.random() < 0.25) {
+                        spawnDust(player.x + player.width * 0.25, groundY, 1);
+                    }
+                } else if (player.isDucking) {
+                    setDuckState(false);
+                }
+            }
+
+            // Плавный возврат деформации и наклон рыси
+            player.scaleX += (1 - player.scaleX) * Math.min(1, 0.22 * dt);
+            player.scaleY += (1 - player.scaleY) * Math.min(1, 0.22 * dt);
+            const targetTilt = player.isGrounded
+                ? (player.isDucking ? 0.04 : (player.animFrame === 0 ? 0.035 : -0.02))
+                : Math.max(-0.18, Math.min(0.2, player.vy * 0.011));
+            player.tilt += (targetTilt - player.tilt) * Math.min(1, 0.2 * dt);
+
+            // Анимация бега + пыль из-под ног
+            if (player.isGrounded && !player.isDucking) {
+                player.animTimer += dt * (curSpeed / baseSpeed);
+                if (player.animTimer >= 6.8) {
+                    player.animFrame = player.animFrame === 0 ? 1 : 0;
+                    player.animTimer = 0;
+                    if (Math.random() < 0.45) spawnDust(player.x + player.width * 0.3, groundY, 2);
+                }
+            }
+
+            // Шлейф в Турбо-режиме и линии скорости
+            if (player.turboTimer > 0 && Math.random() < 0.45) {
+                const ghostSpr = !player.isGrounded
+                    ? 'lynx_jump'
+                    : (player.isDucking ? 'lynx_duck' : (player.animFrame === 0 ? 'lynx1' : 'lynx2'));
+                const gh = ghostSpr === 'lynx_duck' ? Math.round(player.standHeight * 0.68) : player.height;
+                const gw = ghostSpr === 'lynx_duck' ? Math.round(player.standWidth * 1.35) : player.width;
+                const gx = player.x + (player.width - gw) / 2;
+                const gy = ghostSpr === 'lynx_duck' ? groundY - gh : player.y;
+                afterimages.push({ spr: ghostSpr, x: gx, y: gy, w: gw, h: gh, life: 0.42 });
+            }
+            if ((player.turboTimer > 0 || curSpeed > baseSpeed + 4.5) && Math.random() < (player.turboTimer > 0 ? 0.5 : 0.18)) {
+                speedLines.push({
+                    x: width + 20,
+                    y: 40 + Math.random() * Math.max(80, groundY - 70),
+                    len: 50 + Math.random() * 90,
+                    spd: curSpeed * (2.2 + Math.random() * 0.8),
+                    alpha: player.turboTimer > 0 ? 0.45 : 0.22,
+                    color: player.turboTimer > 0 ? '#fbbf24' : '#ffffff'
+                });
+            }
+
+            // Спавн препятствий и бонусов
+            nextObstacleTimer -= dt;
+            if (nextObstacleTimer <= 0) {
+                spawnObstacle();
+                const minGap = Math.max(54, 102 - (speed / scale) * 2.2);
+                nextObstacleTimer = minGap + Math.random() * 52;
+            }
+
+            nextBonusTimer -= dt;
+            if (nextBonusTimer <= 0) {
+                spawnBonus();
+                nextBonusTimer = 1150 + Math.random() * 450;
+            }
+        } else if (gameState === 'HIT_ANIM') {
+            player.hitTimer -= dt;
+            player.x = Math.max(12, player.x - 2.6 * dt);
+            player.vy += 0.55 * scale * dt;
+            player.y = Math.min(groundY - player.height, player.y + player.vy * dt);
+            if (player.hitTimer <= 0) {
+                gameState = 'GAMEOVER';
+                player.y = groundY - player.height + 4;
+                gameOverScreen.style.display = 'flex';
+            }
+        }
+
+        // Тряска экрана
+        ctx.save();
+        if (screenShake > 0.2) {
+            ctx.translate((Math.random() - 0.5) * screenShake, (Math.random() - 0.5) * screenShake);
+            screenShake *= Math.pow(0.84, dt);
+        } else {
+            screenShake = 0;
+        }
+
+        ctx.clearRect(-20, -20, width + 40, height + 40);
+        drawBackground();
+
+        // Линии скорости
+        for (let i = speedLines.length - 1; i >= 0; i--) {
+            const sl = speedLines[i];
+            if (gameState === 'PLAYING') sl.x -= sl.spd * dt;
+            ctx.strokeStyle = sl.color;
+            ctx.globalAlpha = sl.alpha;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(sl.x, sl.y);
+            ctx.lineTo(sl.x + sl.len, sl.y);
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+            if (sl.x + sl.len < -20) speedLines.splice(i, 1);
+        }
+
+        // Бонусы (кофе)
+        for (let i = bonuses.length - 1; i >= 0; i--) {
+            const b = bonuses[i];
+            if (gameState === 'PLAYING') {
+                b.x -= (player.turboTimer > 0 ? speed * 1.35 : speed) * dt;
+                b.bob += 0.1 * dt;
+            }
+            const dy = b.y + Math.sin(b.bob) * 9;
+
+            ctx.save();
+            ctx.fillStyle = 'rgba(245, 158, 11, 0.22)';
+            ctx.beginPath();
+            ctx.arc(b.x + b.width / 2, dy + b.height / 2, b.width * 0.62, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            drawSticker('bonus', b.x, dy, b.width, b.height);
+
+            if (
+                gameState === 'PLAYING' &&
+                player.x < b.x + b.width &&
+                player.x + player.width > b.x &&
+                player.y < dy + b.height &&
+                player.y + player.height > dy
+            ) {
+                score += 50;
+                player.turboTimer = TURBO_MAX;
+                turboBadge.style.display = 'block';
+                turboBadge.classList.remove('ending');
+                turboBarFill.style.width = '100%';
+                playSound('bonus');
+                vibrate(25);
+                spawnSparks(b.x + b.width / 2, dy + b.height / 2, '#f59e0b', 16);
+                spawnFloatingText(b.x + b.width / 2, dy, '+50 м ⚡', '#d97706');
+                runStats.coffee++;
+                if (runStats.coffee === 1) {
+                    showQuip('☕ Кофе из автомата — топливо логистики!', '#f59e0b');
+                } else if (runStats.coffee === 2) {
+                    showQuip('☕ Второй стакан пошёл! Пульс как у сканера в пик!', '#f59e0b');
+                } else {
+                    showQuip('☕ Три кофе за смену — сейчас обгоним фуру на трассе!', '#ea580c');
+                }
+                if (runStats.coffee >= 3) unlockAchievement('coffee_lover');
+                bonuses.splice(i, 1);
+                continue;
+            }
+            if (b.x + b.width < -100) bonuses.splice(i, 1);
+        }
+
+        // Препятствия
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+            const obs = obstacles[i];
+            if (gameState === 'PLAYING') {
+                obs.x -= (player.turboTimer > 0 ? speed * 1.35 : speed) * dt;
+                // Фиксируем чистый подкат прямо под верхней балкой
+                if (
+                    obs.overhead &&
+                    player.isDucking &&
+                    player.x + player.width > obs.x + obs.width * 0.2 &&
+                    player.x < obs.x + obs.width * 0.8
+                ) {
+                    obs.duckedUnder = true;
+                }
+                if (!obs.passed && obs.x + obs.width < player.x) {
+                    obs.passed = true;
+                    if (obs.type === 'cage') {
+                        runStats.cagesCleared++;
+                        if (runStats.cagesCleared >= 10) unlockAchievement('no_panic');
+                    } else if (obs.overhead && obs.duckedUnder) {
+                        const q = DUCK_QUIPS[Math.floor(Math.random() * DUCK_QUIPS.length)];
+                        showQuip('😎 ' + q, '#22c55e', 2000);
+                    }
+                }
+            }
+
+            if (obs.overhead) {
+                drawBarrierObstacle(obs.x, obs.y, obs.width, obs.height, obs.clearance);
+            } else {
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
+                ctx.beginPath();
+                ctx.ellipse(obs.x + obs.width / 2, groundY + 4, obs.width * 0.42, 6, 0, 0, Math.PI * 2);
+                ctx.fill();
+                drawSticker(obs.type, obs.x, obs.y, obs.width, obs.height);
+            }
+
+            if (gameState === 'PLAYING') {
+                const px = obs.overhead ? obs.width * 0.14 : obs.width * 0.21;
+                const py = obs.overhead ? obs.height * 0.08 : obs.height * 0.16;
+                const ppx = player.width * 0.24;
+                const ppy = player.isDucking ? player.height * 0.12 : player.height * 0.14;
+                const hit =
+                    player.x + ppx < obs.x + obs.width - px &&
+                    player.x + player.width - ppx > obs.x + px &&
+                    player.y + ppy < obs.y + obs.height &&
+                    player.y + player.height - ppy > obs.y + py;
+
+                if (hit) {
+                    if (player.turboTimer > 0) {
+                        flyingDebris.push({
+                            type: obs.type,
+                            overhead: obs.overhead,
+                            x: obs.x,
+                            y: obs.y,
+                            w: obs.width,
+                            h: obs.height,
+                            clearance: obs.clearance || 0,
+                            vx: 11 + Math.random() * 4,
+                            vy: -13 - Math.random() * 3,
+                            rot: 0
+                        });
+                        score += 25;
+                        screenShake = 8;
+                        playSound('smash');
+                        vibrate(18);
+                        spawnSparks(obs.x + obs.width / 2, obs.y + obs.height / 2, '#f59e0b', 14);
+                        spawnFloatingText(obs.x + obs.width / 2, obs.y, '+25 м 💥', '#E30613');
+                        if (Math.random() < 0.5) {
+                            const tq = TURBO_QUIPS[Math.floor(Math.random() * TURBO_QUIPS.length)];
+                            showQuip('💥 ' + tq, '#E30613', 1800);
+                        }
+                        runStats.smashed++;
+                        if (runStats.smashed >= 5) unlockAchievement('bulldozer');
+                        obstacles.splice(i, 1);
+                        continue;
+                    } else {
+                        triggerCrash(obs.type);
+                    }
+                }
+            }
+            if (obs.x + obs.width < -160) obstacles.splice(i, 1);
+        }
+
+        // Разлетающиеся обломки препятствий в Турбо-режиме
+        for (let i = flyingDebris.length - 1; i >= 0; i--) {
+            const d = flyingDebris[i];
+            if (gameState !== 'PAUSED') {
+                d.x += d.vx * dt;
+                d.y += d.vy * dt;
+                d.vy += 0.72 * dt;
+                d.rot += 0.16 * dt;
+            }
+            ctx.save();
+            ctx.translate(d.x + d.w / 2, d.y + d.h / 2);
+            ctx.rotate(d.rot);
+            if (d.overhead) {
+                drawBarrierObstacle(-d.w / 2, -d.h / 2, d.w, d.h, d.clearance * 0.4);
+            } else {
+                drawSticker(d.type, -d.w / 2, -d.h / 2, d.w, d.h);
+            }
+            ctx.restore();
+            if (d.y > height + 160) flyingDebris.splice(i, 1);
+        }
+
+        // Шлейф Турбо-режима позади рыси
+        for (let i = afterimages.length - 1; i >= 0; i--) {
+            const g = afterimages[i];
+            if (gameState === 'PLAYING') {
+                g.x -= speed * 0.65 * dt;
+                g.life -= 0.032 * dt;
+            }
+            if (g.life <= 0) {
+                afterimages.splice(i, 1);
+                continue;
+            }
+            ctx.save();
+            ctx.globalAlpha = g.life * 0.45;
+            drawSticker(g.spr, g.x, g.y, g.w, g.h);
+            ctx.restore();
+        }
+
+        // Тень рыси на полу
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.26)';
+        const sh = Math.max(0.35, 1 - (groundY - player.height - player.y) / 280);
+        const shadowW = player.isDucking ? player.standWidth * 1.3 : player.width;
+        ctx.beginPath();
+        ctx.ellipse(player.x + player.width / 2, groundY + 4, shadowW * 0.36 * sh, 6 * sh, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Отрисовка рыси (в подкате спрайт крупный ~68% роста и плотно прижат к groundY)
+        let sprName = 'lynx1';
+        if (gameState === 'HIT_ANIM') sprName = 'lynx_hit';
+        else if (gameState === 'GAMEOVER') sprName = 'lynx_sit';
+        else if (!player.isGrounded) sprName = 'lynx_jump';
+        else if (player.isDucking) sprName = 'lynx_duck';
+        else sprName = player.animFrame === 0 ? 'lynx1' : 'lynx2';
+
+        const isDuckDraw = sprName === 'lynx_duck';
+        const drawH = isDuckDraw ? Math.round(player.standHeight * 0.68) : player.height;
+        const drawW = isDuckDraw ? Math.round(player.standWidth * 1.35) : player.width;
+
+        ctx.save();
+        const pivotX = player.x + player.width / 2;
+        const pivotY = isDuckDraw ? groundY : player.y + player.height;
+        ctx.translate(pivotX, pivotY);
+        if (gameState === 'PLAYING') {
+            ctx.rotate(player.tilt);
+            ctx.scale(player.scaleX, player.scaleY);
+        }
+        if (player.turboTimer > 0) {
+            ctx.shadowColor = '#f59e0b';
+            ctx.shadowBlur = 24;
+        }
+        drawSticker(sprName, -drawW / 2, -drawH, drawW, drawH);
+        ctx.restore();
+
+        // Частицы (пыль и искры)
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            if (gameState !== 'PAUSED') {
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.vy += 0.16 * dt;
+                p.life -= 0.032 * dt;
+            }
+            if (p.life <= 0) {
+                particles.splice(i, 1);
+                continue;
+            }
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, p.life * p.alpha);
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        // Всплывающие очки (+50 м / +25 м)
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+            const ft = floatingTexts[i];
+            if (gameState !== 'PAUSED') {
+                ft.y += ft.vy * dt;
+                ft.life -= 0.024 * dt;
+            }
+            if (ft.life <= 0) {
+                floatingTexts.splice(i, 1);
+                continue;
+            }
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, ft.life);
+            ctx.font = '900 18px Inter, Segoe UI, Arial, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 4;
+            ctx.strokeText(ft.text, ft.x, ft.y);
+            ctx.fillStyle = ft.color;
+            ctx.fillText(ft.text, ft.x, ft.y);
+            ctx.restore();
+        }
+
+        ctx.restore();
+        requestAnimationFrame(updateAndDraw);
+    }
+
+    // =========================================================================
+    // 12. ЗАПУСК ПРИ ЗАГРУЗКЕ ОКНА
+    // =========================================================================
+    window.addEventListener('load', () => {
+        resize();
+        lastTime = performance.now();
+        requestAnimationFrame(updateAndDraw);
+    });
+})();
+</script>
+</body>
+</html>
