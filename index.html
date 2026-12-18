@@ -444,6 +444,7 @@
             pointer-events: none;
         }
         .start-fallback-title {
+            display: none !important;
             position: relative;
             z-index: 2;
             margin-bottom: auto;
@@ -1647,7 +1648,7 @@
         duckHoldTimer: 0,
         fastFalling: false,
         jumpHoldFrames: 0,
-        maxJumpHold: 10,
+        maxJumpHold: 12,
         jumpBufferMs: 0,
         animFrame: 0,
         animTimer: 0,
@@ -1748,7 +1749,7 @@
             player.height = player.standHeight;
             player.y = groundY - player.height;
         }
-        player.vy = -12.4 * Math.sqrt(scale);
+        player.vy = -13.6 * Math.sqrt(scale);
         player.isGrounded = false;
         player.fastFalling = false;
         player.jumpHoldFrames = 0;
@@ -3116,7 +3117,7 @@
                     player.vy -= 0.46 * Math.sqrt(scale) * dt;
                     player.jumpHoldFrames += dt;
                 }
-                const grav = (player.fastFalling ? 1.55 : 0.78) * Math.sqrt(scale);
+                const grav = (player.fastFalling ? 1.55 : 0.64) * Math.sqrt(scale);
                 player.vy += grav * dt;
                 player.y += player.vy * dt;
 
