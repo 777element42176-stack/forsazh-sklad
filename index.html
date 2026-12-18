@@ -421,9 +421,7 @@
         /* Новый полноэкранный стартовый экран с постером */
         #startScreen {
             background-color: #0f172a;
-            background-image:
-                radial-gradient(circle at 50% 26%, rgba(227, 6, 19, 0.36), transparent 56%),
-                linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+            background-image: url('./poster.jpg?v=3');
             background-size: cover;
             background-position: center top;
             background-repeat: no-repeat;
@@ -1025,7 +1023,7 @@
 
     // Автоподхват постера стартового экрана (poster.jpg -> poster.png)
     (function loadStartPoster() {
-        const candidates = ['poster.jpg', 'poster.png'];
+        const candidates = ['./poster.jpg?v=3', './poster.png?v=3'];
         let idx = 0;
         const probe = new Image();
         probe.onload = () => {
@@ -1719,8 +1717,8 @@
         isPortrait = height > width;
         groundY = isPortrait ? Math.round(height * 0.74) : Math.round(height * 0.80);
 
-        const rawScale = Math.min(1.28, Math.max(0.85, Math.min(width, height) / 560));
-        scale = isPortrait ? rawScale * 0.96 : rawScale;
+        const rawScale = Math.min(1.35, Math.max(1.15, Math.min(width, height) / 520));
+        scale = rawScale;
 
         player.standWidth = Math.round(92 * scale);
         player.standHeight = Math.round(108 * scale);
