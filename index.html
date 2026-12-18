@@ -118,44 +118,28 @@
             font-weight: 600;
             font-variant-numeric: tabular-nums;
         }
-        .combo-badge {
-            display: none;
-            margin-top: 5px;
-            padding: 2px 9px;
-            border-radius: 99px;
-            background: linear-gradient(90deg, #E30613, #f59e0b);
-            color: #ffffff;
-            font-size: 12px;
-            font-weight: 900;
-            letter-spacing: 0.4px;
-            box-shadow: 0 3px 10px rgba(227, 6, 19, 0.35);
-            animation: comboPop 0.22s ease-out;
-        }
-        .combo-badge.visible {
-            display: inline-block;
-        }
-        @keyframes comboPop {
-            from { transform: scale(1.28); }
-            to { transform: scale(1); }
-        }
 
-        /* Верхняя мигающая сирена события «АВРАЛ ПЕРЕД ОТГРУЗКОЙ» */
+        /* Компактная мигающая плашка сирены события «АВРАЛ ПЕРЕД ОТГРУЗКОЙ» ниже HUD */
         .rush-banner {
             position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            height: 36px;
+            top: 66px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 6px 16px;
+            border-radius: 99px;
             background: linear-gradient(90deg, rgba(185, 28, 28, 0.94), rgba(227, 6, 19, 0.98), rgba(185, 28, 28, 0.94));
+            border: 1.5px solid rgba(255, 255, 255, 0.35);
             color: #ffffff;
             display: none;
             align-items: center;
             justify-content: center;
-            gap: 10px;
-            font-size: 13px;
+            gap: 8px;
+            font-size: 12px;
             font-weight: 900;
-            letter-spacing: 0.7px;
+            letter-spacing: 0.6px;
             text-transform: uppercase;
+            white-space: nowrap;
+            max-width: calc(100vw - 28px);
             z-index: 16;
             pointer-events: none;
             box-shadow: 0 4px 20px rgba(227, 6, 19, 0.65);
@@ -172,7 +156,41 @@
         /* Плашка Турбо-режима */
         .turbo-badge {
             position: absolute;
-            top: 84px;
+            top: 106px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 6px 16px;
+            border-radius: 99px;
+            background: linear-gradient(90deg, rgba(185, 28, 28, 0.94), rgba(227, 6, 19, 0.98), rgba(185, 28, 28, 0.94));
+            border: 1.5px solid rgba(255, 255, 255, 0.35);
+            color: #ffffff;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            font-size: 12px;
+            font-weight: 900;
+            letter-spacing: 0.6px;
+            text-transform: uppercase;
+            white-space: nowrap;
+            max-width: calc(100vw - 28px);
+            z-index: 16;
+            pointer-events: none;
+            box-shadow: 0 4px 20px rgba(227, 6, 19, 0.65);
+            animation: sirenFlash 0.55s ease-in-out infinite alternate;
+        }
+        .rush-banner.active {
+            display: flex;
+        }
+        @keyframes sirenFlash {
+            from { filter: brightness(0.95); box-shadow: 0 4px 18px rgba(227, 6, 19, 0.55); }
+            to { filter: brightness(1.22); box-shadow: 0 6px 28px rgba(248, 113, 113, 0.9); }
+        }
+
+        /* Плашка Турбо-режима */
+        .turbo-badge {
+            position: absolute;
+            top: 104px;
             left: 50%;
             transform: translateX(-50%);
             background: linear-gradient(90deg, #E30613, #f59e0b);
@@ -214,7 +232,7 @@
         /* Баннер нового звания */
         .rank-banner {
             position: absolute;
-            top: 136px;
+            top: 152px;
             left: 50%;
             transform: translateX(-50%) translateY(-10px);
             background: rgba(15, 23, 42, 0.92);
@@ -248,7 +266,7 @@
         /* Компактный верхний тост для живых реплик во время забега */
         .quip-toast {
             position: absolute;
-            top: 198px;
+            top: 212px;
             left: 50%;
             transform: translateX(-50%) translateY(-8px) scale(0.96);
             background: rgba(15, 23, 42, 0.86);
@@ -326,7 +344,7 @@
         /* На вертикальных смартфонах ачивка выезжает сверху под .quip-toast */
         @media (orientation: portrait) {
             .ach-popup {
-                top: 245px;
+                top: 258px;
                 bottom: auto;
                 padding: 8px 14px;
                 transform: translateX(-50%) translateY(-20px);
@@ -804,7 +822,6 @@
             <div class="rank-progress-wrap"><div id="rankProgressFill" class="rank-progress-fill"></div></div>
             <div id="rankProgressText" class="rank-progress-text">До звания: 1000 м</div>
             <div class="score-best">Рекорд: <span id="bestDisplay">0</span> м</div>
-            <div id="comboBadge" class="combo-badge">🔥 x2</div>
         </div>
     </div>
 
@@ -888,13 +905,6 @@
                     <div class="help-row-text">
                         <strong>Подкат (S / ↓ / свайп ↓ / кнопка ⬇️)</strong>
                         <span>Проскальзывай под летящими коробками. В прыжке — быстрый спуск в подкат.</span>
-                    </div>
-                </div>
-                <div class="help-row">
-                    <div class="help-row-icon">🏷️</div>
-                    <div class="help-row-text">
-                        <strong>Стикеры «М» и комбо (до x4)</strong>
-                        <span>Собирай цепочки стикеров подряд: каждый даёт +5 м × множитель комбо!</span>
                     </div>
                 </div>
                 <div class="help-row">
@@ -995,7 +1005,6 @@
     const bestDisplay = document.getElementById('bestDisplay');
     const rankProgressFill = document.getElementById('rankProgressFill');
     const rankProgressText = document.getElementById('rankProgressText');
-    const comboBadge = document.getElementById('comboBadge');
     const rushBanner = document.getElementById('rushBanner');
     const rushCountdown = document.getElementById('rushCountdown');
     const turboBadge = document.getElementById('turboBadge');
@@ -1496,16 +1505,7 @@
             gain.connect(ctxAudio.destination);
             const now = ctxAudio.currentTime;
 
-            if (type === 'sticker') {
-                const baseFreq = 880 * Math.pow(1.06, Math.min(10, pitchBoost));
-                osc.type = 'sine';
-                osc.frequency.setValueAtTime(baseFreq, now);
-                osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.38, now + 0.085);
-                gain.gain.setValueAtTime(0.08, now);
-                gain.gain.exponentialRampToValueAtTime(0.002, now + 0.11);
-                osc.start(now);
-                osc.stop(now + 0.12);
-            } else if (type === 'rush_win') {
+            if (type === 'rush_win') {
                 osc.type = 'triangle';
                 osc.frequency.setValueAtTime(523.25, now);
                 osc.frequency.setValueAtTime(659.25, now + 0.08);
@@ -1662,11 +1662,6 @@
 
     let obstacles = [];
     let bonuses = [];
-    let stickers = [];
-    let chainTrackers = {};
-    let nextChainId = 1;
-    let comboCount = 0;
-    let comboMult = 1;
     let rushTimer = 0;
     let lastRushMilestone = 0;
     let edgeFlash = { alpha: 0, color: '#f59e0b' };
@@ -1678,7 +1673,6 @@
     let dustMotes = [];
     let warehouseClock = 0;
     let nextObstacleTimer = 0;
-    let nextStickerTimer = 110;
     let nextBonusTimer = 680;
     let nextHelmetTimer = 2100;
     let nextScannerTimer = 2100;
@@ -1725,11 +1719,11 @@
         isPortrait = height > width;
         groundY = isPortrait ? Math.round(height * 0.74) : Math.round(height * 0.80);
 
-        const rawScale = Math.max(0.66, Math.min(1.18, Math.min(width / 820, height / 520)));
+        const rawScale = Math.min(1.28, Math.max(0.85, Math.min(width, height) / 560));
         scale = isPortrait ? rawScale * 0.96 : rawScale;
 
-        player.standWidth = Math.round(74 * scale);
-        player.standHeight = Math.round(98 * scale);
+        player.standWidth = Math.round(92 * scale);
+        player.standHeight = Math.round(108 * scale);
         player.duckHeight = Math.round(player.standHeight * 0.5);
         player.width = player.standWidth;
         player.height = player.isDucking ? player.duckHeight : player.standHeight;
@@ -1976,7 +1970,6 @@
         quipToast.classList.remove('show');
         rankBanner.classList.remove('show');
         rushBanner.classList.remove('active');
-        comboBadge.classList.remove('visible');
 
         score = 0;
         scoreDisplay.textContent = '0';
@@ -2000,11 +1993,6 @@
 
         obstacles = [];
         bonuses = [];
-        stickers = [];
-        chainTrackers = {};
-        nextChainId = 1;
-        comboCount = 0;
-        comboMult = 1;
         rushTimer = 0;
         lastRushMilestone = 0;
         edgeFlash = { alpha: 0, color: '#f59e0b' };
@@ -2035,7 +2023,6 @@
         turboBadge.classList.remove('ending');
 
         nextObstacleTimer = isPortrait ? 66 : 55;
-        nextStickerTimer = 90;
         nextBonusTimer = 680;
         nextHelmetTimer = 2100 + Math.random() * 600;
         nextScannerTimer = 2100;
@@ -2053,7 +2040,6 @@
         screenShake = 14;
         pauseBtn.style.display = 'none';
         rushBanner.classList.remove('active');
-        comboBadge.classList.remove('visible');
         rushTimer = 0;
         jumpBtnPointerId = null;
         duckBtnPointerId = null;
@@ -2094,7 +2080,7 @@
         const finalM = Math.floor(score);
         const rank = getRank(finalM);
         const achCount = ACHIEVEMENTS.filter(a => unlockedAchievements[a.id]).length;
-        const shareText = `🐾 Форсаж на складе (Магнит Логистика)\nМой пробег: ${finalM} м (Рекорд: ${bestScore} м)\nЗвание: ${rank}\nДостижений: ${achCount}/${ACHIEVEMENTS.length}\nСможешь обогнать?`;
+        const shareText = `🐾 Форсаж на складе (Магнит Логистика)\nМой пробег: ${finalM} м (Рекорд: ${bestScore} м)\nЗвание: ${rank}\nДостижений: ${achCount}/${ACHIEVEMENTS.length}\nСможешь обогнать?\n👉 ${window.location.href}`;
 
         if (navigator.share) {
             navigator.share({ title: 'Форсаж на складе — Магнит Логистика', text: shareText }).catch(() => {});
@@ -2724,41 +2710,6 @@
         ctx.restore();
     }
 
-    function drawStickerItem(s) {
-        ctx.save();
-        const cx = s.x + s.w * 0.5;
-        const cy = s.y + s.h * 0.5 + Math.sin(s.phase) * 3 * scale;
-        const r = s.w * 0.46;
-
-        const glow = ctx.createRadialGradient(cx, cy, r * 0.2, cx, cy, r * 1.5);
-        glow.addColorStop(0, 'rgba(227, 6, 19, 0.48)');
-        glow.addColorStop(1, 'rgba(227, 6, 19, 0)');
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(cx, cy, r * 1.5, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = '#E30613';
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.roundRect(cx - r, cy - r, r * 2, r * 2, 7 * scale);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = '#ffffff';
-        ctx.font = `900 ${Math.max(10, Math.round(r * 1.15))}px Inter, sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('М', cx, cy - r * 0.14);
-
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-        for (let i = -2; i <= 2; i++) {
-            ctx.fillRect(cx + i * 2.5 * scale - 0.8, cy + r * 0.48, 1.4 * scale, r * 0.28);
-        }
-        ctx.restore();
-    }
-
     function drawScreenEffects(dt) {
         const isHighSpeed = gameState === 'PLAYING' && (player.turboTimer > 0 || rushTimer > 0 || speed > baseSpeed * 1.2);
         if (isHighSpeed) {
@@ -2828,26 +2779,6 @@
     function triggerEdgeFlash(color, strength = 0.36) {
         edgeFlash.color = color;
         edgeFlash.alpha = strength;
-    }
-
-    function updateComboUI() {
-        if (comboCount >= 16) comboMult = 4;
-        else if (comboCount >= 10) comboMult = 3;
-        else if (comboCount >= 5) comboMult = 2;
-        else comboMult = 1;
-
-        if (comboMult >= 2) {
-            comboBadge.textContent = `🔥 x${comboMult}`;
-            comboBadge.classList.add('visible');
-        } else {
-            comboBadge.classList.remove('visible');
-        }
-    }
-
-    function resetCombo() {
-        comboCount = 0;
-        comboMult = 1;
-        comboBadge.classList.remove('visible');
     }
 
     function drawFallbackEntity(type, x, y, w, h, state = '') {
@@ -3046,36 +2977,6 @@
         }
     }
 
-    function spawnStickerChain(mode, customX) {
-        const count = 4 + Math.floor(Math.random() * 3);
-        const size = Math.round(30 * scale);
-        const stepX = Math.round(44 * scale);
-        const startX = customX !== undefined ? customX : (width + 55);
-        const chainId = nextChainId++;
-        chainTrackers[chainId] = { total: count, collected: 0, remaining: count };
-
-        for (let i = 0; i < count; i++) {
-            let sy;
-            if (mode === 'arc') {
-                const norm = count > 1 ? (i / (count - 1)) : 0.5;
-                const arcLift = Math.sin(norm * Math.PI) * 95 * scale;
-                sy = groundY - size - Math.round(32 * scale + arcLift);
-            } else if (mode === 'low') {
-                sy = groundY - size - Math.round(12 * scale);
-            } else {
-                sy = groundY - size - Math.round(78 * scale + Math.sin(i * 0.9) * 24 * scale);
-            }
-            stickers.push({
-                chainId,
-                x: startX + i * stepX,
-                y: sy,
-                w: size,
-                h: size,
-                phase: i * 0.5
-            });
-        }
-    }
-
     function spawnCoffeeBonus() {
         const size = Math.round(54 * scale);
         const high = Math.random() < 0.5;
@@ -3143,7 +3044,7 @@
 
             // Начисление дистанции (2X в Турбо)
             const distMult = player.turboTimer > 0 ? 2 : 1;
-            score += speed * 0.16 * dt * distMult;
+            score += speed * 0.065 * dt * distMult;
             const m = Math.floor(score);
             scoreDisplay.textContent = m;
             updateRankProgress(m);
@@ -3170,7 +3071,6 @@
                 rushBanner.classList.add('active');
                 rushCountdown.textContent = '8.0с';
                 triggerEdgeFlash('#E30613', 0.42);
-                spawnStickerChain('low', width + 110);
             }
             if (rushTimer > 0) {
                 rushTimer = Math.max(0, rushTimer - dtSec);
@@ -3266,30 +3166,18 @@
                 player.animFrame = 1 - player.animFrame;
             }
 
-            // Спавн препятствий, стикеров и бонусов
+            // Спавн препятствий и бонусов
             nextObstacleTimer -= dt;
             if (nextObstacleTimer <= 0) {
                 if (rushTimer > 0) {
                     obstacles.push(createBarrierObstacle(width + 220, true));
-                    if (Math.random() < 0.72) spawnStickerChain('low', width + 60);
                     nextObstacleTimer = (isPortrait ? 44 : 38) / Math.max(1, speed / baseSpeed);
                 } else {
                     spawnObstacle();
-                    const lastObs = obstacles[obstacles.length - 1];
-                    if (lastObs && lastObs.type !== 'barrier' && Math.random() < 0.42) {
-                        spawnStickerChain('arc', lastObs.x - 28 * scale);
-                    }
                     const minGap = isPortrait ? 64 : 52;
                     const randGap = isPortrait ? 48 : 42;
                     nextObstacleTimer = (minGap + Math.random() * randGap) / Math.max(1, speed / baseSpeed);
                 }
-            }
-
-            nextStickerTimer -= dt;
-            if (nextStickerTimer <= 0 && rushTimer <= 0) {
-                const modes = ['low', 'arc', 'wave'];
-                spawnStickerChain(modes[Math.floor(Math.random() * modes.length)]);
-                nextStickerTimer = 155 + Math.random() * 110;
             }
 
             nextBonusTimer -= dt;
@@ -3363,43 +3251,6 @@
                 if (b.x + b.w < -60) bonuses.splice(i, 1);
             }
 
-            // Обновление и сбор цепочек стикеров «М» + комбо
-            for (let i = stickers.length - 1; i >= 0; i--) {
-                const s = stickers[i];
-                s.x -= speed * dt;
-                s.phase += dt * 0.14;
-
-                const hitSticker = pBox.x < s.x + s.w && pBox.x + pBox.w > s.x && pBox.y < s.y + s.h && pBox.y + pBox.h > s.y;
-                if (hitSticker) {
-                    comboCount++;
-                    updateComboUI();
-                    const gain = 5 * comboMult;
-                    score += gain;
-                    playSound('sticker', comboCount % 10);
-                    spawnDust(s.x + s.w * 0.5, s.y + s.h * 0.5, 4, '#E30613');
-                    spawnFloatingText(s.x + s.w * 0.5, s.y - 6, `+${gain} м`, comboMult > 1 ? '#fbbf24' : '#ffffff');
-                    const tr = chainTrackers[s.chainId];
-                    if (tr) {
-                        tr.collected++;
-                        tr.remaining--;
-                        if (tr.remaining <= 0) delete chainTrackers[s.chainId];
-                    }
-                    stickers.splice(i, 1);
-                    continue;
-                }
-                if (s.x + s.w < -30) {
-                    const tr = chainTrackers[s.chainId];
-                    if (tr) {
-                        tr.remaining--;
-                        if (tr.remaining <= 0) {
-                            if (tr.collected === 0) resetCombo();
-                            delete chainTrackers[s.chainId];
-                        }
-                    }
-                    stickers.splice(i, 1);
-                }
-            }
-
             // Обновление препятствий
             for (let i = obstacles.length - 1; i >= 0; i--) {
                 const o = obstacles[i];
@@ -3444,7 +3295,6 @@
                         continue;
                     } else if (player.hasHelmet) {
                         player.hasHelmet = false;
-                        resetCombo();
                         player.invulnTimer = 90;
                         screenShake = 9;
                         playSound('shield_break');
@@ -3512,10 +3362,7 @@
             }
         }
 
-        // 3. Цепочки стикеров «М»
-        for (const s of stickers) drawStickerItem(s);
-
-        // 4. Препятствия и предупреждения ⚠️ для быстрых коробок
+        // 3. Препятствия и предупреждения ⚠️ для быстрых коробок
         for (const o of obstacles) {
             if (o.type === 'barrier') {
                 if (o.fast && o.x > width - 10) {
