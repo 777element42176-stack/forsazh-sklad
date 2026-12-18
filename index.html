@@ -1010,34 +1010,7 @@
     const rankBanner = document.getElementById('rankBanner');
     const quipToast = document.getElementById('quipToast');
     const mobileControls = document.getElementById('mobileControls');
-    const mobileDuckBtn = document.getElementById('mobileDuckBtn');
-    const mobileJumpBtn = document.getElementById('mobileJumpBtn');
-    const soundToggle = document.getElementById('soundToggle');
-    const pauseBtn = document.getElementById('pauseBtn');
-    const toast = document.getElementById('toast');
-    const newRecordBadge = document.getElementById('newRecordBadge');
-    const achPopup = document.getElementById('achPopup');
-    const achPopupIcon = document.getElementById('achPopupIcon');
-    const achPopupTitle = document.getElementById('achPopupTitle');
-    const achPopupDesc = document.getElementById('achPopupDesc');
-
-    // Автоподхват постера стартового экрана (poster.jpg -> poster.png)
-    (function loadStartPoster() {
-        const candidates = ['./poster.jpg?v=3', './poster.png?v=3'];
-        let idx = 0;
-        const probe = new Image();
-        probe.onload = () => {
-            startScreen.style.backgroundImage = `url('${candidates[idx]}')`;
-            startFallbackTitle.classList.add('hidden');
-        };
-        probe.onerror = () => {
-            idx++;
-            if (idx < candidates.length) probe.src = candidates[idx];
-        };
-        probe.src = candidates[0];
-    })();
-
-    // Автозагрузка PNG-спрайтов с автоматической очисткой белого фона по краям
+    // Автозагрузка PNG-спрайтов с автоматической очисткой белого фона и автообрезкой пустых полей
     const spriteNames = ['lynx1', 'lynx2', 'lynx_jump', 'lynx_duck', 'lynx_hit', 'lynx_sit', 'pallet', 'rokhlya', 'bale', 'cage', 'bonus'];
     const sprites = {};
 
@@ -1046,13 +1019,14 @@
             const c = document.createElement('canvas');
             c.width = img.naturalWidth || img.width;
             c.height = img.naturalHeight || img.height;
+            if (!c.width || !c.height) return img;
             const cctx = c.getContext('2d', { willReadFrequently: true });
             cctx.drawImage(img, 0, 0);
             const data = cctx.getImageData(0, 0, c.width, c.height);
             const px = data.data;
             const w = c.width, h = c.height;
 
-            // Если углы уже прозрачные — фон не трогаем
+            // Удаляем белый фон по краям, только если углы непрозрачно-белые
             const cornerIdx = [0, (w - 1) * 4, ((h - 1) * w) * 4, ((h - 1) * w + (w - 1)) * 4];
             let hasOpaqueWhiteCorner = false;
             for (const ci of cornerIdx) {
@@ -1061,35 +1035,61 @@
                     break;
                 }
             }
-            if (!hasOpaqueWhiteCorner) return img;
 
-            const visited = new Uint8Array(w * h);
-            const stack = [];
-            const isNearWhite = (i) => px[i + 3] > 10 && px[i] > 232 && px[i + 1] > 232 && px[i + 2] > 232;
+            if (hasOpaqueWhiteCorner) {
+                const visited = new Uint8Array(w * h);
+                const stack = [];
+                const isNearWhite = (i) => px[i + 3] > 10 && px[i] > 232 && px[i + 1] > 232 && px[i + 2] > 232;
 
-            for (let x = 0; x < w; x++) {
-                stack.push(x, (h - 1) * w + x);
+                for (let x = 0; x < w; x++) {
+                    stack.push(x, (h - 1) * w + x);
+                }
+                for (let y = 0; y < h; y++) {
+                    stack.push(y * w, y * w + (w - 1));
+                }
+
+                while (stack.length > 0) {
+                    const pos = stack.pop();
+                    if (visited[pos]) continue;
+                    visited[pos] = 1;
+                    const i = pos * 4;
+                    if (!isNearWhite(i)) continue;
+                    px[i + 3] = 0;
+                    const x = pos % w;
+                    const y = (pos - x) / w;
+                    if (x > 0) stack.push(pos - 1);
+                    if (x < w - 1) stack.push(pos + 1);
+                    if (y > 0) stack.push(pos - w);
+                    if (y < h - 1) stack.push(pos + w);
+                }
+                cctx.putImageData(data, 0, 0);
             }
+
+            // Находим плотные границы всех непрозрачных пикселей (alpha > 20)
+            let minX = w, minY = h, maxX = -1, maxY = -1;
             for (let y = 0; y < h; y++) {
-                stack.push(y * w, y * w + (w - 1));
+                const rowOffset = y * w;
+                for (let x = 0; x < w; x++) {
+                    if (px[(rowOffset + x) * 4 + 3] > 20) {
+                        if (x < minX) minX = x;
+                        if (x > maxX) maxX = x;
+                        if (y < minY) minY = y;
+                        if (y > maxY) maxY = y;
+                    }
+                }
             }
 
-            while (stack.length > 0) {
-                const pos = stack.pop();
-                if (visited[pos]) continue;
-                visited[pos] = 1;
-                const i = pos * 4;
-                if (!isNearWhite(i)) continue;
-                px[i + 3] = 0;
-                const x = pos % w;
-                const y = (pos - x) / w;
-                if (x > 0) stack.push(pos - 1);
-                if (x < w - 1) stack.push(pos + 1);
-                if (y > 0) stack.push(pos - w);
-                if (y < h - 1) stack.push(pos + w);
-            }
-            cctx.putImageData(data, 0, 0);
-            return c;
+            if (maxX < minX || maxY < minY) return c;
+
+            // Обрезаем холст ровно по найденному прямоугольнику
+            const cropW = maxX - minX + 1;
+            const cropH = maxY - minY + 1;
+            const cropped = document.createElement('canvas');
+            cropped.width = cropW;
+            cropped.height = cropH;
+            const cropCtx = cropped.getContext('2d');
+            cropCtx.drawImage(c, minX, minY, cropW, cropH, 0, 0, cropW, cropH);
+            return cropped;
         } catch (e) {
             return img;
         }
